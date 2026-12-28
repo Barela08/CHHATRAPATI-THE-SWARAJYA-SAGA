@@ -1,0 +1,46 @@
+{
+  "product": "Chhatrapati: The Swarajya Saga",
+  "vendor": "HackifyPro",
+  "schemaVersion": "1.0.0",
+  "stages": [
+    {
+      "order": 1,
+      "id": "gamefactory_3a_audit",
+      "repo": "https://github.com/OpenDCAI/GameFactory-3A",
+      "role": "offline_asset_generation_and_scene_layout_audit",
+      "runsInBrowserBundle": false,
+      "outputs": ["raw_meshes", "pbr_albedo", "pbr_normal", "pbr_roughness", "pbr_ao"]
+    },
+    {
+      "order": 2,
+      "id": "scenario_labs_skills_qa",
+      "repo": "https://github.com/scenario-labs/skills",
+      "role": "concept_consistency_texture_tiling_and_disguise_prop_qa",
+      "runsInBrowserBundle": false,
+      "requiredChecks": [
+        "seamless_tile_edges",
+        "historical_17c_maratha_style_match",
+        "pbr_roughness_energy_conservation",
+        "texel_density_tolerance"
+      ]
+    },
+    {
+      "order": 3,
+      "id": "meshoptimizer_bake",
+      "repo": "https://github.com/zeux/meshoptimizer",
+      "role": "lod_simplification_vertex_cache_and_quantization",
+      "runsInBrowserBundle": false,
+      "runtimeAdapter": "src/game/engineStack/meshoptimizerAdapter.ts",
+      "driverScript": "scripts/bake-fort.mjs",
+      "lodTargets": {
+        "fort_masonry": { "LOD0": 1.0, "LOD1": 0.45, "LOD2": 0.18, "posBits": 14 },
+        "village_wada": { "LOD0": 1.0, "LOD1": 0.42, "LOD2": 0.16, "posBits": 14 },
+        "jungle_tree": { "LOD0": 1.0, "LOD1": 0.35, "LOD2": 0.12, "posBits": 12 },
+        "character_rig": { "LOD0": 1.0, "LOD1": 0.55, "LOD2": 0.25, "posBits": 16 },
+        "bailgadi_prop": { "LOD0": 1.0, "LOD1": 0.48, "LOD2": 0.2, "posBits": 12 }
+      },
+      "textureCompression": "ktx2_uastc_etc1s",
+      "maxMobileVramBudgetMb": 96
+    }
+  ]
+}

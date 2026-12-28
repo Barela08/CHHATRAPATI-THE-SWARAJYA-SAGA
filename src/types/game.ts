@@ -112,6 +112,10 @@ export interface HudSnapshot {
   playerYaw: number;
   camYaw?: number;
   isAttacking?: boolean;
+  armedSwingDir?: 'left' | 'right' | 'overhead' | 'thrust';
+  activeSwingDir?: 'left' | 'right' | 'overhead' | 'thrust';
+  isParrying?: boolean;
+  isCrouching?: boolean;
   pointerLocked?: boolean;
   minimapActors: MinimapActor[];
   mavlaRole?: 'vanguard' | 'jasoos' | 'climber' | 'raider';

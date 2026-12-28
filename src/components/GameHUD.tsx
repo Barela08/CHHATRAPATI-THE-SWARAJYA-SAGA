@@ -1,3 +1,4 @@
+import { getDirectionalAttackSpec } from '../game/directionalCombat';
 import type { LocalizedStrings } from '../i18n/strings';
 import {
   DEFAULT_CONTROL_BINDINGS,
@@ -14,6 +15,7 @@ interface GameHUDProps {
   onPause: () => void;
   onToggleMute: () => void;
   onRestart: () => void;
+  onOpenEmpireMap?: () => void;
   isMobileUi: boolean;
 }
 
@@ -88,6 +90,7 @@ export function GameHUD({
   onPause,
   onToggleMute,
   onRestart,
+  onOpenEmpireMap,
   isMobileUi,
 }: GameHUDProps) {
   const hpPct = Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100));
@@ -252,6 +255,21 @@ export function GameHUD({
 
       {/* TOP-RIGHT: Minimal Crisp Icon Controls */}
       <div className="absolute top-3 right-3 sm:top-4 sm:right-4 pointer-events-auto flex items-center gap-1.5">
+        {onOpenEmpireMap && (
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Empire War Map"
+            title="Empire War Map [M]"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onOpenEmpireMap();
+            }}
+            className="hud-panel flex h-9 items-center gap-1 rounded-full border border-[#e67e22]/75 bg-[#24170e]/90 px-3 text-[11px] font-bold text-[#f7c85c] transition-colors hover:border-[#f7c85c]"
+          >
+            <span>Map</span>
+          </button>
+        )}
         <button
           type="button"
           tabIndex={-1}
@@ -313,52 +331,100 @@ export function GameHUD({
         </button>
       </div>
 
-      {/* CENTER: Minimalist Combat Reticle with Look Arcs + Live Dhal Shield & Talwar Flash */}
-      {!isMobileUi && (
-        <div
-          className="pointer-events-none fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center"
-          aria-hidden="true"
-        >
-          <svg viewBox="0 0 120 120" className="h-24 w-24 opacity-85">
-            {/* Subtle curved camera-look indicator arcs */}
-            <path
-              d="M30 42 A36 36 0 0 1 90 42"
-              fill="none"
-              stroke="rgba(244,237,225,0.48)"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-            />
-            <polygon points="90,42 84,36 82,45" fill="rgba(244,237,225,0.62)" />
-            <polygon points="30,42 36,36 38,45" fill="rgba(244,237,225,0.62)" />
-
-            {/* Talwar strike arc highlight on LMB attack */}
-            {hud.isAttacking && (
+      {/* CENTER: Directional Combat Reticle — Live Talwar Stance, Slash Arc, Dhal Block & Parry Sparks */}
+      {!isMobileUi && (() => {
+        const armedDir = hud.armedSwingDir ?? 'right';
+        const activeDir = hud.activeSwingDir ?? armedDir;
+        const armedSpec = getDirectionalAttackSpec(armedDir);
+        const activeSpec = getDirectionalAttackSpec(activeDir);
+        return (
+          <div
+            className="pointer-events-none fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center"
+            aria-hidden="true"
+            data-swing-dir={armedDir}
+            data-crouching={hud.isCrouching ? 'true' : 'false'}
+            data-parrying={hud.isParrying ? 'true' : 'false'}
+          >
+            <svg viewBox="0 0 120 120" className="h-24 w-24 opacity-90">
+              {/* Subtle curved camera-look indicator arcs */}
               <path
-                d="M78 30 A42 42 0 0 1 88 84"
+                d="M30 42 A36 36 0 0 1 90 42"
                 fill="none"
-                stroke="#f0c878"
-                strokeWidth="3.2"
+                stroke="rgba(244,237,225,0.42)"
+                strokeWidth="1.5"
                 strokeLinecap="round"
               />
+              <polygon points="90,42 84,36 82,45" fill="rgba(244,237,225,0.56)" />
+              <polygon points="30,42 36,36 38,45" fill="rgba(244,237,225,0.56)" />
+
+              {/* Live armed directional talwar stance wedge */}
+              <polygon
+                points={armedSpec.stanceChevronPoints}
+                fill={hud.isAttacking ? '#f0c878' : 'rgba(226,180,93,0.78)'}
+              />
+
+              {/* Directional Talwar slash arc matching actual swingDir on LMB attack */}
+              {hud.isAttacking && (
+                <path
+                  d={activeSpec.reticleArcPath}
+                  fill="none"
+                  stroke="#f0c878"
+                  strokeWidth="3.4"
+                  strokeLinecap="round"
+                />
+              )}
+
+              {/* Electric cyan/gold parry spark rays on timed RMB dhal parry */}
+              {hud.isParrying && (
+                <g stroke="#39E879" strokeWidth="2.4" strokeLinecap="round">
+                  <line x1="60" y1="36" x2="60" y2="20" />
+                  <line x1="39" y1="42" x2="28" y2="30" />
+                  <line x1="81" y1="42" x2="92" y2="30" />
+                  <line x1="36" y1="60" x2="20" y2="60" />
+                  <line x1="84" y1="60" x2="100" y2="60" />
+                </g>
+              )}
+
+              {/* Minimal crosshair ticks */}
+              <line x1="60" y1="49" x2="60" y2="54" stroke="#f4ede1" strokeWidth="1.4" />
+              <line x1="60" y1="66" x2="60" y2="71" stroke="#f4ede1" strokeWidth="1.4" />
+              <line x1="49" y1="60" x2="54" y2="60" stroke="#f4ede1" strokeWidth="1.4" />
+              <line x1="66" y1="60" x2="71" y2="60" stroke="#f4ede1" strokeWidth="1.4" />
+              <circle
+                cx="60"
+                cy="60"
+                r="1.6"
+                fill={hud.isParrying ? '#39E879' : hud.isAttacking ? '#f0c878' : '#f4ede1'}
+              />
+
+              {/* Dynamic Dhal shield icon under reticle (glows antique gold on block, emerald on parry) */}
+              <path
+                d="M60 76 L70 80 L70 89 C70 95 65.5 100 60 103 C54.5 100 50 95 50 89 L50 80 Z"
+                fill={
+                  hud.isParrying
+                    ? 'rgba(57,232,121,0.38)'
+                    : hud.isBlocking
+                    ? 'rgba(226,180,93,0.42)'
+                    : 'rgba(20,16,13,0.32)'
+                }
+                stroke={
+                  hud.isParrying
+                    ? '#39E879'
+                    : hud.isBlocking
+                    ? '#f2c87e'
+                    : 'rgba(244,237,225,0.72)'
+                }
+                strokeWidth={hud.isBlocking || hud.isParrying ? '2.2' : '1.4'}
+              />
+            </svg>
+            {hud.isCrouching && (
+              <span className="font-mono-num -mt-1 rounded bg-[#14100d]/85 px-1.5 py-0.5 text-[9px] font-bold tracking-widest text-[#00C8D7]">
+                STEALTH
+              </span>
             )}
-
-            {/* Minimal crosshair ticks */}
-            <line x1="60" y1="49" x2="60" y2="54" stroke="#f4ede1" strokeWidth="1.4" />
-            <line x1="60" y1="66" x2="60" y2="71" stroke="#f4ede1" strokeWidth="1.4" />
-            <line x1="49" y1="60" x2="54" y2="60" stroke="#f4ede1" strokeWidth="1.4" />
-            <line x1="66" y1="60" x2="71" y2="60" stroke="#f4ede1" strokeWidth="1.4" />
-            <circle cx="60" cy="60" r="1.4" fill={hud.isAttacking ? '#f0c878' : '#f4ede1'} />
-
-            {/* Dynamic Dhal shield icon under reticle (glows antique gold on RMB block) */}
-            <path
-              d="M60 76 L70 80 L70 89 C70 95 65.5 100 60 103 C54.5 100 50 95 50 89 L50 80 Z"
-              fill={hud.isBlocking ? 'rgba(226,180,93,0.42)' : 'rgba(20,16,13,0.32)'}
-              stroke={hud.isBlocking ? '#f2c87e' : 'rgba(244,237,225,0.72)'}
-              strokeWidth={hud.isBlocking ? '2.2' : '1.4'}
-            />
-          </svg>
-        </div>
-      )}
+          </div>
+        );
+      })()}
 
       {/* BOTTOM-LEFT: Compact Framed Minimap + Squad Readout (desktop/tablet) */}
       {!isMobileUi && (
@@ -532,7 +598,7 @@ export function GameHUD({
       {/* Subtle Pointer-Lock / Mouse-Look Hint on Desktop when unlocked and no active subtitle */}
       {!isMobileUi && !hud.pointerLocked && !hud.interactPrompt && (
         <div className="fixed bottom-3 left-1/2 -translate-x-1/2 rounded bg-[#14100d]/65 px-2.5 py-1 text-[10px] font-medium tracking-wide text-[#f4ede1]/80">
-          Move Mouse to Look · {attackLabel} Talwar · {blockLabel} Dhal
+          Drag Mouse to Aim Angle · {attackLabel} Talwar · {blockLabel} Dhal / Parry · C Crouch
         </div>
       )}
     </div>

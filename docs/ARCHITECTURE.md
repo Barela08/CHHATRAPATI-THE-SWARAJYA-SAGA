@@ -1,4 +1,4 @@
-# Swarajya: Rise of the Mavlas — System Architecture & Engineering Blueprint
+# Chhatrapati: The Swarajya Saga — System Architecture & Engineering Blueprint
 
 **Brand / Developer:** HackifyPro  
 **Companion Saga Title:** CHHATRAPATI: THE SWARAJYA SAGA (छत्रपती: स्वराज्यगाथा)  

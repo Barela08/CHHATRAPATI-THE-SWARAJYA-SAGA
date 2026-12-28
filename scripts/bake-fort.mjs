@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Offline Photogrammetry Fort Asset Baker & DEM Terrain Tile Generator
- * Product: Swarajya: Rise of the Mavlas — A Product of HackifyPro
+ * Product: Chhatrapati: The Swarajya Saga — A Product of HackifyPro
  *
  * Usage:
  *   node scripts/bake-fort.mjs --fort=sinhagad --seed=1670 --grid=64 --out=./baked-forts
@@ -151,7 +151,7 @@ if (inputGlb && fs.existsSync(inputGlb) && gltfTransformAvailable) {
 }
 
 const manifest = {
-  product: 'Swarajya: Rise of the Mavlas — HackifyPro',
+  product: 'Chhatrapati: The Swarajya Saga — HackifyPro',
   fortId,
   seed,
   bakedAtIso: new Date().toISOString(),

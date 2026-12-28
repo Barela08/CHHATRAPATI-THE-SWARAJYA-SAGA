@@ -1,5 +1,5 @@
 /**
- * Live WebSocket Client for "Swarajya: Rise of the Mavlas".
+ * Live WebSocket Client for "Chhatrapati: The Swarajya Saga".
  * Connects to server/roomLoop.ts (`/ws` on same origin or VITE_MULTIPLAYER_WS_URL).
  *
  * Handles:
@@ -24,6 +24,8 @@ export interface PeerSnapshot {
   yaw: number;
   animState: string;
   animPhase: number;
+  swingDir?: 'none' | 'left' | 'right' | 'overhead' | 'thrust';
+  isBlocking?: boolean;
   slopeNormal: { x: number; y: number; z: number };
   disguise: string;
   lastSeq: number;
@@ -47,6 +49,8 @@ export interface LocalFrameInput {
   yaw: number;
   animState: string;
   animPhase: number;
+  swingDir?: 'none' | 'left' | 'right' | 'overhead' | 'thrust';
+  isBlocking?: boolean;
   slopeNormal: { x: number; y: number; z: number };
   disguise: string;
 }

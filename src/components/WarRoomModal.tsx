@@ -719,7 +719,7 @@ export default function WarRoomModal({ initialPlan, onDeploy, onClose }: WarRoom
         {/* Footer */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#0d0e0e] px-4 py-2.5 text-[11px] text-[#98a8a0] sm:px-6">
           <span>
-            Swarajya: Rise of the Mavlas · <strong className="text-[#39E879]">A Product of HackifyPro</strong>
+            Chhatrapati: The Swarajya Saga · <strong className="text-[#39E879]">A Product of HackifyPro</strong>
           </span>
           <span>Honest status: Only Shivneri Fort prototype is playable today; live cloud/MP await credentials.</span>
         </div>

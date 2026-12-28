@@ -47,6 +47,8 @@ export interface ReplicatedPlayerState {
   hp: number;
   animClip: AnimClipId;
   animNormalizedTime: number; // 0..1
+  swingDir: 'none' | 'left' | 'right' | 'overhead' | 'thrust';
+  isBlocking: boolean;
   ikFeet: ReplicatedIkFootState;
   lastAckInputSeq: number;
   serverTick: number;

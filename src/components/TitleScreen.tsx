@@ -6,6 +6,7 @@ interface TitleScreenProps {
   language: LanguageCode;
   onStart: () => void;
   onOpenWarRoom: () => void;
+  onOpenEmpireMap?: () => void;
   onOpenSettings: () => void;
   onOpenAbout: () => void;
   onChangeLanguage: (lang: LanguageCode) => void;
@@ -16,6 +17,7 @@ export function TitleScreen({
   language,
   onStart,
   onOpenWarRoom,
+  onOpenEmpireMap,
   onOpenSettings,
   onOpenAbout,
   onChangeLanguage,
@@ -37,7 +39,7 @@ export function TitleScreen({
       {/* Top row: subtle label + language switcher + chronicle icon button */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="hud-shadow-text text-xs font-medium tracking-wider text-[#00C8D7]">
-          Swarajya: Rise of the Mavlas · {t.phaseLabel}
+          Chhatrapati: The Swarajya Saga
         </span>
         <div className="pointer-events-auto flex items-center gap-2">
           <button
@@ -111,6 +113,16 @@ export function TitleScreen({
           >
             War Room
           </button>
+
+          {onOpenEmpireMap && (
+            <button
+              type="button"
+              onClick={onOpenEmpireMap}
+              className="rounded border border-[#e67e22]/80 bg-[#2a1a0e]/90 px-5 py-3 text-sm font-semibold text-[#f7c85c] transition-colors hover:border-[#f7c85c] hover:bg-[#3a2412] whitespace-nowrap shrink-0"
+            >
+              Empire Map
+            </button>
+          )}
 
           <button
             type="button"

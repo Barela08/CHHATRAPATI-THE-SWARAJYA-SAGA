@@ -1,5 +1,5 @@
 # LiveOps, Multi-Region Scaling & SRE Runbook
-**Product:** Swarajya: Rise of the Mavlas (*CHHATRAPATI: THE SWARAJYA SAGA*) — **A Product of HackifyPro**
+**Product:** Chhatrapati: The Swarajya Saga — **A Product of HackifyPro**
 
 > **Honesty & Readiness Notice:** This runbook governs production deployment and LiveOps using the repository's real server modules (`server.ts`, `server/roomLoop.ts`, `server/health.ts`, `server/webhooks.ts`), offline fort baker (`scripts/bake-fort.mjs`), and SQL migrations (`supabase/migrations/0001_initial_schema.sql` through `003_security_2fa_flags.sql`). External cloud infrastructure (Edge CDN origin, Kubernetes cluster, PgBouncer pooler, Firebase Auth/Realtime failover, Sentry DSN, and actor-recorded Marathi/Hindi `.ogg` voice packs) requires live credentials stored outside git in a secret manager.
 

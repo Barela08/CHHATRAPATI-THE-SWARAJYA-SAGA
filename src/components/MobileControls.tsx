@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { resolveSwingDirectionFromDelta } from '../game/directionalCombat';
 import type { InputManager } from '../game/input';
 import type { LocalizedStrings } from '../i18n/strings';
 
@@ -12,6 +13,7 @@ export function MobileControls({ input, t, showInteract }: MobileControlsProps) 
   const [knobOffset, setKnobOffset] = useState({ x: 0, y: 0 });
   const joyOrigin = useRef<{ id: number; cx: number; cy: number } | null>(null);
   const camTouch = useRef<{ id: number; x: number; y: number } | null>(null);
+  const swipeOrigin = useRef<{ id: number; x: number; y: number; fired: boolean } | null>(null);
 
   const MAX_RADIUS = 38;
 
@@ -147,12 +149,47 @@ export function MobileControls({ input, t, showInteract }: MobileControlsProps) 
 
         <button
           type="button"
-          aria-label={t.hud.talwarLabel}
-          onTouchStart={() => input?.triggerTouchAttack()}
+          aria-label={`${t.hud.talwarLabel} (tap or swipe angle)`}
+          onTouchStart={(e) => {
+            const touch = e.changedTouches[0];
+            if (!touch) return;
+            swipeOrigin.current = {
+              id: touch.identifier,
+              x: touch.clientX,
+              y: touch.clientY,
+              fired: false,
+            };
+          }}
+          onTouchMove={(e) => {
+            if (!swipeOrigin.current || swipeOrigin.current.fired || !input) return;
+            for (let i = 0; i < e.changedTouches.length; i++) {
+              const touch = e.changedTouches[i];
+              if (touch.identifier === swipeOrigin.current.id) {
+                const dx = touch.clientX - swipeOrigin.current.x;
+                const dy = touch.clientY - swipeOrigin.current.y;
+                if (Math.hypot(dx, dy) >= 18) {
+                  swipeOrigin.current.fired = true;
+                  const dir = resolveSwingDirectionFromDelta(dx, dy, 'right', 14);
+                  input.triggerTouchDirectionalAttack(dir);
+                }
+                break;
+              }
+            }
+          }}
+          onTouchEnd={() => {
+            if (swipeOrigin.current && !swipeOrigin.current.fired) {
+              input?.triggerTouchAttack();
+            }
+            swipeOrigin.current = null;
+          }}
+          onTouchCancel={() => {
+            swipeOrigin.current = null;
+          }}
           onClick={() => input?.triggerTouchAttack()}
-          className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#f0a55a] bg-[#c95012]/92 text-xs font-bold text-white shadow-lg active:bg-[#e0621b]"
+          className="flex h-16 w-16 flex-col items-center justify-center rounded-full border-2 border-[#f0a55a] bg-[#c95012]/92 text-[11px] font-bold leading-tight text-white shadow-lg active:bg-[#e0621b]"
         >
-          {t.hud.talwarLabel}
+          <span>{t.hud.talwarLabel}</span>
+          <span className="text-[8px] font-medium opacity-80">SWIPE</span>
         </button>
       </div>
     </div>

@@ -45,7 +45,7 @@ export function createHealthHandler(getRoomStats: () => RoomHealthStats) {
 
     res.status(draining ? 503 : 200).json({
       status: draining ? 'draining' : 'ok',
-      product: 'Swarajya: Rise of the Mavlas — A Product of HackifyPro',
+      product: 'Chhatrapati: The Swarajya Saga — A Product of HackifyPro',
       environment: isProduction ? 'production' : 'development',
       uptimeSec: Number(process.uptime().toFixed(1)),
       memoryMb: Number((mem.rss / (1024 * 1024)).toFixed(1)),

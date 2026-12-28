@@ -1,0 +1,41 @@
+{
+  "product": "Chhatrapati: The Swarajya Saga",
+  "vendor": "HackifyPro",
+  "primaryRuntime": "web_babylon_wasm",
+  "enforceSingleActiveRuntime": true,
+  "activeQaBridge": {
+    "id": "web_playwright_qa",
+    "enabled": true,
+    "targetUrl": "http://localhost:3000",
+    "checks": [
+      "title_branding_lock",
+      "start_game_transition",
+      "directional_reticle_and_crouch",
+      "websocket_20hz_aoi_120m",
+      "zero_console_errors"
+    ]
+  },
+  "isolatedEditorBridges": [
+    {
+      "id": "godot-ai",
+      "repo": "https://github.com/hi-godot/godot-ai",
+      "enabled": false,
+      "mode": "external_editor_automation_only",
+      "reason": "Isolated from active Web/Babylon.js runtime to prevent duplicate physics/scene trees."
+    },
+    {
+      "id": "Unity-MCP",
+      "repo": "https://github.com/IvanMurzak/Unity-MCP",
+      "enabled": false,
+      "mode": "external_editor_automation_only",
+      "reason": "Isolated from active Web/Babylon.js runtime to prevent conflicting dependencies."
+    },
+    {
+      "id": "unreal-mcp",
+      "repo": "https://github.com/chongdashu/unreal-mcp",
+      "enabled": false,
+      "mode": "external_editor_automation_only",
+      "reason": "Isolated from active Web/Babylon.js runtime to prevent conflicting dependencies."
+    }
+  ]
+}

@@ -37,6 +37,9 @@ const AboutModal = lazy(() =>
   import('./components/AboutModal').then((m) => ({ default: m.AboutModal }))
 );
 const WarRoomModal = lazy(() => import('./components/WarRoomModal'));
+const EmpireMapModal = lazy(() =>
+  import('./components/EmpireMapModal').then((m) => ({ default: m.EmpireMapModal }))
+);
 
 function createInitialHud(bestScore: number, muted: boolean): HudSnapshot {
   return {
@@ -99,6 +102,7 @@ function SwarajyaGameShell() {
   const [settingsTab, setSettingsTab] = useState<'general' | 'controls'>('general');
   const [aboutOpen, setAboutOpen] = useState(false);
   const [warRoomOpen, setWarRoomOpen] = useState(false);
+  const [empireMapOpen, setEmpireMapOpen] = useState(false);
   const [tacticalPlan, setTacticalPlan] = useState<TacticalPlan>(DEFAULT_PLAN);
 
   const [caps, setCaps] = useState(() => detectDeviceCapabilities());
@@ -126,6 +130,21 @@ function SwarajyaGameShell() {
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
+
+  // Hotkey M toggles the interactive Maratha Empire War Map
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+        return;
+      }
+      if (e.code === 'KeyM' && !e.repeat && (phase === 'title' || phase === 'playing' || phase === 'paused')) {
+        setEmpireMapOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [phase]);
 
   // Initialize Babylon.js SwarajyaGameEngine
   useEffect(() => {
@@ -225,12 +244,13 @@ function SwarajyaGameShell() {
 
       {phase === 'loading' && <LoadingScreen loading={loading} t={t} />}
 
-      {phase === 'title' && !settingsOpen && !aboutOpen && !warRoomOpen && (
+      {phase === 'title' && !settingsOpen && !aboutOpen && !warRoomOpen && !empireMapOpen && (
         <TitleScreen
           t={t}
           language={settings.language}
           onStart={handleStart}
           onOpenWarRoom={() => setWarRoomOpen(true)}
+          onOpenEmpireMap={() => setEmpireMapOpen(true)}
           onOpenSettings={() => {
             setSettingsTab('general');
             setSettingsOpen(true);
@@ -248,6 +268,7 @@ function SwarajyaGameShell() {
           onPause={handlePause}
           onToggleMute={handleToggleMute}
           onRestart={handleStart}
+          onOpenEmpireMap={() => setEmpireMapOpen(true)}
           isMobileUi={isMobileUi}
         />
       )}
@@ -298,6 +319,18 @@ function SwarajyaGameShell() {
             initialPlan={tacticalPlan}
             onDeploy={handleDeployWarRoom}
             onClose={() => setWarRoomOpen(false)}
+          />
+        )}
+
+        {empireMapOpen && (
+          <EmpireMapModal
+            open={empireMapOpen}
+            playerRole={tacticalPlan.roleId}
+            onClose={() => setEmpireMapOpen(false)}
+            onEnter3DBattle={() => {
+              setEmpireMapOpen(false);
+              handleStart();
+            }}
           />
         )}
       </Suspense>

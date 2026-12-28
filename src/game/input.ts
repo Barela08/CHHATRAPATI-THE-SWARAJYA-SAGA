@@ -7,16 +7,23 @@ import {
   type ControlBindings,
   type InputCode,
 } from './controls';
+import {
+  resolveSwingDirectionFromDelta,
+  type SwingDirection,
+} from './directionalCombat';
 import { JUMP_BUFFER_SEC } from './rules';
 
 export interface InputSnapshot {
   moveX: number;
   moveZ: number;
   sprint: boolean;
+  crouchHeld: boolean;
   blockHeld: boolean;
   jumpBuffered: boolean;
   jumpHeld: boolean;
   attackBuffered: boolean;
+  armedSwingDir: SwingDirection;
+  swipeAttackDir: SwingDirection | null;
   dodgeBuffered: boolean;
   interactPressed: boolean;
   cameraDeltaYaw: number;
@@ -61,6 +68,8 @@ export class InputManager {
   private attackBufferTimer = 0;
   private dodgeBufferTimer = 0;
   private interactQueued = false;
+  private armedSwingDir: SwingDirection = 'right';
+  private swipeAttackDir: SwingDirection | null = null;
 
   private canvas: HTMLCanvasElement;
   private callbacks: InputCallbacks;
@@ -233,6 +242,7 @@ export class InputManager {
     if (document.pointerLockElement === this.canvas) {
       const mx = Math.max(-80, Math.min(80, e.movementX));
       const my = Math.max(-60, Math.min(60, e.movementY));
+      this.armedSwingDir = resolveSwingDirectionFromDelta(mx, my, this.armedSwingDir);
       this.camDeltaYaw += mx * 0.0044;
       this.camDeltaPitch += my * 0.0034;
       this.lastMouseX = null;
@@ -250,6 +260,7 @@ export class InputManager {
     const dy = Math.max(-60, Math.min(60, e.clientY - this.lastMouseY));
     this.lastMouseX = e.clientX;
     this.lastMouseY = e.clientY;
+    this.armedSwingDir = resolveSwingDirectionFromDelta(dx, dy, this.armedSwingDir);
     this.camDeltaYaw += dx * 0.0052;
     this.camDeltaPitch += dy * 0.0036;
   };
@@ -326,6 +337,7 @@ export class InputManager {
     this.attackBufferTimer = 0;
     this.dodgeBufferTimer = 0;
     this.interactQueued = false;
+    this.swipeAttackDir = null;
     this.camDeltaYaw = 0;
     this.camDeltaPitch = 0;
   }
@@ -338,13 +350,22 @@ export class InputManager {
   }
 
   public addTouchCameraDelta(dx: number, dy: number): void {
+    this.armedSwingDir = resolveSwingDirectionFromDelta(dx, dy, this.armedSwingDir);
     this.camDeltaYaw += dx * 0.0082;
     this.camDeltaPitch += dy * 0.0062;
   }
 
   public triggerTouchAttack(): void {
     this.callbacks.onFirstGesture();
+    this.swipeAttackDir = this.armedSwingDir;
     this.attackBufferTimer = 0.14;
+  }
+
+  public triggerTouchDirectionalAttack(dir: SwingDirection): void {
+    this.callbacks.onFirstGesture();
+    this.armedSwingDir = dir;
+    this.swipeAttackDir = dir;
+    this.attackBufferTimer = 0.16;
   }
 
   public setTouchBlock(held: boolean): void {
@@ -383,6 +404,7 @@ export class InputManager {
     }
 
     const sprint = this.touchSprint || this.isActionHeld('sprint');
+    const crouchHeld = this.heldCodes.has('KeyC') || this.heldCodes.has('ControlLeft');
     const blockHeld = this.touchBlockHeld || this.isActionHeld('block');
     const jumpHeld = this.isActionHeld('jump');
 
@@ -390,10 +412,13 @@ export class InputManager {
       moveX,
       moveZ,
       sprint,
+      crouchHeld,
       blockHeld,
       jumpBuffered: this.jumpBufferTimer > 0,
       jumpHeld,
       attackBuffered: this.attackBufferTimer > 0,
+      armedSwingDir: this.armedSwingDir,
+      swipeAttackDir: this.swipeAttackDir,
       dodgeBuffered: this.dodgeBufferTimer > 0,
       interactPressed: this.interactQueued,
       cameraDeltaYaw: this.camDeltaYaw,
@@ -417,6 +442,7 @@ export class InputManager {
 
   public consumeAttackBuffer(): void {
     this.attackBufferTimer = 0;
+    this.swipeAttackDir = null;
   }
 
   public consumeDodgeBuffer(): void {

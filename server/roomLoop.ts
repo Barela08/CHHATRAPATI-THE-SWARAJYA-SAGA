@@ -4,7 +4,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import type { RoomHealthStats } from './health';
 
 /**
- * Authoritative 20Hz WebSocket Room Loop for "Swarajya: Rise of the Mavlas".
+ * Authoritative 20Hz WebSocket Room Loop for "Chhatrapati: The Swarajya Saga".
  *
  * Enforces:
  * - Strictly Mavla-only player roles: vanguard, jasoos_scout, cliff_climber, sea_raider.
@@ -30,6 +30,16 @@ export interface SlopeNormal {
   z: number;
 }
 
+export type NetworkSwingDir = 'none' | 'left' | 'right' | 'overhead' | 'thrust';
+
+export const VALID_SWING_DIRS: readonly NetworkSwingDir[] = [
+  'none',
+  'left',
+  'right',
+  'overhead',
+  'thrust',
+] as const;
+
 export interface PeerState {
   peerId: string;
   displayName: string;
@@ -42,6 +52,8 @@ export interface PeerState {
   yaw: number;
   animState: string;
   animPhase: number;
+  swingDir: NetworkSwingDir;
+  isBlocking: boolean;
   slopeNormal: SlopeNormal;
   disguise: string;
   lastSeq: number;
@@ -67,9 +79,17 @@ interface ConnectedPeer {
 const TICK_HZ = 20;
 const TICK_MS = 1000 / TICK_HZ;
 const HEARTBEAT_MS = 15_000;
-const AOI_RADIUS_METERS = 95;
+export const AOI_RADIUS_METERS = 120;
 const MAX_ROOM_PEERS = 32;
 const MAX_PAYLOAD_BYTES = 8 * 1024;
+
+export function sanitizeSwingDir(raw: unknown): NetworkSwingDir {
+  if (typeof raw !== 'string') return 'none';
+  const normalized = raw.trim().toLowerCase();
+  return (VALID_SWING_DIRS as readonly string[]).includes(normalized)
+    ? (normalized as NetworkSwingDir)
+    : 'none';
+}
 
 export function isValidMavlaRole(role: unknown): role is NetworkMavlaRole {
   return (
@@ -159,6 +179,25 @@ export class SwarajyaRoomLoop {
     }
   }
 
+  public broadcastFortFlagSwap(payload: {
+    fortId: string;
+    previousController: string;
+    newController: string;
+    hoistedBy: string;
+    shivajiOrderMr: string;
+    shivajiOrderHi: string;
+  }): void {
+    for (const room of this.rooms.values()) {
+      for (const peer of room.values()) {
+        this.safeSend(peer.socket, {
+          type: 'fort_flag_swap',
+          ...payload,
+          broadcastAtIso: new Date().toISOString(),
+        });
+      }
+    }
+  }
+
   private handleConnection(socket: WebSocket): void {
     const peerId = `mv_${crypto.randomBytes(4).toString('hex')}`;
     const defaultRoom = 'shivneri_01';
@@ -178,6 +217,8 @@ export class SwarajyaRoomLoop {
         yaw: 0,
         animState: 'idle',
         animPhase: 0,
+        swingDir: 'none',
+        isBlocking: false,
         slopeNormal: { x: 0, y: 1, z: 0 },
         disguise: 'none',
         lastSeq: 0,
@@ -311,6 +352,8 @@ export class SwarajyaRoomLoop {
       peer.state.yaw = sanitizeNumber(msg.yaw, -Math.PI * 4, Math.PI * 4, peer.state.yaw);
       peer.state.animState = sanitizeString(msg.animState, 24, 'idle');
       peer.state.animPhase = sanitizeNumber(msg.animPhase, 0, 1, 0);
+      peer.state.swingDir = sanitizeSwingDir(msg.swingDir);
+      peer.state.isBlocking = msg.isBlocking === true;
       peer.state.slopeNormal = normalizeSlopeNormal(msg.slopeNormal);
       peer.state.disguise = sanitizeString(msg.disguise, 24, peer.state.disguise);
       peer.state.updatedAtMs = Date.now();

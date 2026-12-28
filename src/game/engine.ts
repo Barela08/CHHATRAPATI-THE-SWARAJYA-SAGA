@@ -27,6 +27,12 @@ import {
   type CharacterRig,
 } from './characters';
 import type { ControlBindings } from './controls';
+import {
+  PARRY_FLASH_DURATION_SEC,
+  computeStealthCrouchFactor,
+  getDirectionalAttackSpec,
+  type SwingDirection,
+} from './directionalCombat';
 import { buildShivneriEnvironment, type EnvironmentRig } from './environment';
 import { InputManager } from './input';
 import { ParticlePool } from './particles';
@@ -156,6 +162,10 @@ export class SwarajyaGameEngine {
   private dodgeDirX = 0;
   private dodgeDirZ = 1;
   private hitFlashTimer = 0;
+  private parryFlashTimer = 0;
+  private armedSwingDir: SwingDirection = 'right';
+  private activeSwingDir: SwingDirection = 'right';
+  private isCrouching = false;
   private squashX = 1;
   private squashY = 1;
   private walkPhase = 0;
@@ -612,6 +622,11 @@ export class SwarajyaGameEngine {
 
   private updatePlayer(dt: number): void {
     const inp = this.input.sample(dt);
+    this.armedSwingDir = inp.armedSwingDir;
+    this.isCrouching = inp.crouchHeld && this.grounded && !inp.sprint && this.action !== 'dodge';
+    if (this.parryFlashTimer > 0) {
+      this.parryFlashTimer = Math.max(0, this.parryFlashTimer - dt);
+    }
 
     // Camera look updates (mouse-look yaw/pitch & wheel zoom)
     const sens = this.settings.mouseSensitivity;
@@ -685,9 +700,10 @@ export class SwarajyaGameEngine {
         this.actionTimer = 0;
         this.attackHitIds.clear();
         this.audio.playSwordSwing();
-        // Forward combat lunge
-        this.pvx = Math.sin(this.pyaw) * 4.2;
-        this.pvz = Math.cos(this.pyaw) * 4.2;
+        // Directional forward combat lunge (thrust lunges deepest)
+        const lunge = getDirectionalAttackSpec(this.activeSwingDir).lungeSpeed;
+        this.pvx = Math.sin(this.pyaw) * lunge;
+        this.pvz = Math.cos(this.pyaw) * lunge;
       }
     } else if (this.action === 'attack_active') {
       this.checkPlayerSwordHits();
@@ -700,8 +716,10 @@ export class SwarajyaGameEngine {
     } else if (this.action === 'attack_recover') {
       this.pvx *= Math.exp(-10 * dt);
       this.pvz *= Math.exp(-10 * dt);
-      if (inp.attackBuffered && this.stamina >= 12 && this.actionTimer >= 0.1) {
-        this.beginPlayerAttack();
+      const nextDir = inp.swipeAttackDir ?? inp.armedSwingDir;
+      const nextCost = getDirectionalAttackSpec(nextDir).staminaCost;
+      if (inp.attackBuffered && this.stamina >= nextCost && this.actionTimer >= 0.1) {
+        this.beginPlayerAttack(nextDir);
         this.input.consumeAttackBuffer();
       } else if (this.actionTimer >= 0.22) {
         this.action = 'idle';
@@ -709,6 +727,8 @@ export class SwarajyaGameEngine {
       }
     } else {
       // Free movement / jump / block / attack / dodge states
+      const nextDir = inp.swipeAttackDir ?? inp.armedSwingDir;
+      const nextCost = getDirectionalAttackSpec(nextDir).staminaCost;
       if (inp.dodgeBuffered && this.stamina >= 22) {
         this.stamina -= 22;
         this.action = 'dodge';
@@ -724,8 +744,8 @@ export class SwarajyaGameEngine {
         }
         this.particles.emit('dust', this.px, this.py + 0.12, this.pz, 6);
         this.audio.playSwordSwing();
-      } else if (inp.attackBuffered && this.stamina >= 12) {
-        this.beginPlayerAttack();
+      } else if (inp.attackBuffered && this.stamina >= nextCost) {
+        this.beginPlayerAttack(nextDir);
         this.input.consumeAttackBuffer();
       } else if (inp.blockHeld && this.grounded) {
         if (this.action !== 'block') {
@@ -746,7 +766,8 @@ export class SwarajyaGameEngine {
       } else {
         this.blockElapsed = 0;
         const baseSpeed = inp.sprint && this.stamina > 8 ? PLAYER_RUN_SPEED : PLAYER_WALK_SPEED;
-        const speed = baseSpeed * this.moveSpeedMultiplier;
+        const crouchFactor = computeStealthCrouchFactor(this.isCrouching, inp.sprint);
+        const speed = baseSpeed * crouchFactor * this.moveSpeedMultiplier;
         if (moveMag > 0.08 && inp.sprint) {
           this.stamina = Math.max(0, this.stamina - 8 * dt);
         }
@@ -825,8 +846,11 @@ export class SwarajyaGameEngine {
     this.updatePlayerVisual(dt);
   }
 
-  private beginPlayerAttack(): void {
-    this.stamina = Math.max(0, this.stamina - 12);
+  private beginPlayerAttack(dir?: SwingDirection): void {
+    const swingDir = dir ?? this.armedSwingDir;
+    const spec = getDirectionalAttackSpec(swingDir);
+    this.activeSwingDir = swingDir;
+    this.stamina = Math.max(0, this.stamina - spec.staminaCost);
     this.comboStep = (this.comboStep % 3) + 1;
     this.comboResetTimer = 1.15;
     this.action = 'attack_windup';
@@ -851,8 +875,9 @@ export class SwarajyaGameEngine {
   }
 
   private checkPlayerSwordHits(): void {
-    const reach = this.comboStep === 3 ? 2.95 : 2.55;
-    const baseDmg = this.comboStep === 3 ? 34 : this.comboStep === 2 ? 25 : 22;
+    const spec = getDirectionalAttackSpec(this.activeSwingDir);
+    const reach = (this.comboStep === 3 ? 2.95 : 2.55) * spec.reachMultiplier;
+    const baseDmg = (this.comboStep === 3 ? 34 : this.comboStep === 2 ? 25 : 22) * spec.damageMultiplier;
     const fwdX = Math.sin(this.pyaw);
     const fwdZ = Math.cos(this.pyaw);
 
@@ -872,9 +897,10 @@ export class SwarajyaGameEngine {
       const diff = normalizeAngleDiff(angleToPlayer - e.yaw);
       const shieldBlocking =
         cfg.hasShield && (e.state === 'approach' || e.state === 'circle') && Math.abs(diff) < 1.1;
+      const shieldFactor = Math.min(1, 0.65 + spec.shieldBreakBonus);
 
       const result = resolveCombatHit({
-        baseDamage: shieldBlocking ? baseDmg * 0.65 : baseDmg,
+        baseDamage: shieldBlocking ? baseDmg * shieldFactor : baseDmg,
         defenderBlocking: shieldBlocking,
         defenderBlockElapsedSec: 0.5,
         defenderDodging: false,
@@ -1052,6 +1078,7 @@ export class SwarajyaGameEngine {
 
     if (hit.parried) {
       this.parries++;
+      this.parryFlashTimer = PARRY_FLASH_DURATION_SEC;
       this.stamina = Math.max(0, this.stamina - hit.staminaCost);
       e.state = 'stagger';
       e.stateTimer = 0;
@@ -1163,10 +1190,12 @@ export class SwarajyaGameEngine {
     const legSwing = moving && this.grounded ? Math.sin(this.walkPhase) * swingAmp : 0;
     r.leftLegPivot.rotation.x = legSwing;
     r.rightLegPivot.rotation.x = -legSwing;
-    r.bodyPivot.position.y = moving && this.grounded ? Math.abs(Math.cos(this.walkPhase)) * 0.08 : 0;
+    const crouchDrop = this.isCrouching ? -0.26 : 0;
+    const walkBob = moving && this.grounded ? Math.abs(Math.cos(this.walkPhase)) * (this.isCrouching ? 0.04 : 0.08) : 0;
+    r.bodyPivot.position.y = walkBob + crouchDrop;
 
     // Default pose reset
-    r.bodyPivot.rotation.x = this.action === 'ko' ? -Math.PI * 0.48 : 0;
+    r.bodyPivot.rotation.x = this.action === 'ko' ? -Math.PI * 0.48 : this.isCrouching ? 0.24 : 0;
     r.bodyPivot.rotation.z = 0;
 
     if (this.action === 'dodge') {
@@ -1175,14 +1204,30 @@ export class SwarajyaGameEngine {
       r.rightArmPivot.rotation.set(-0.6, 0, 0);
       r.leftArmPivot.rotation.set(-0.6, 0, 0);
     } else if (this.action === 'attack_windup') {
-      const dir = this.comboStep % 2 === 0 ? -1 : 1;
-      r.rightArmPivot.rotation.set(-1.35, dir * 0.85, -0.5 * dir);
+      if (this.activeSwingDir === 'overhead') {
+        r.rightArmPivot.rotation.set(-2.35, 0.08, -0.06);
+        r.bodyPivot.rotation.x = -0.14;
+      } else if (this.activeSwingDir === 'thrust') {
+        r.rightArmPivot.rotation.set(-0.78, -0.12, 0.08);
+        r.bodyPivot.rotation.x = 0.08;
+      } else {
+        const dir = this.activeSwingDir === 'left' ? -1 : 1;
+        r.rightArmPivot.rotation.set(-1.35, dir * 0.9, -0.5 * dir);
+      }
       r.leftArmPivot.rotation.set(-0.4, 0.2, 0.2);
     } else if (this.action === 'attack_active') {
-      const t = this.actionTimer / 0.16;
-      const dir = this.comboStep % 2 === 0 ? -1 : 1;
-      r.rightArmPivot.rotation.set(-0.95 + t * 0.5, dir * (0.85 - t * 2.2), 0.35 * dir);
-      r.bodyPivot.rotation.z = dir * -0.14;
+      const t = Math.min(1, this.actionTimer / 0.16);
+      if (this.activeSwingDir === 'overhead') {
+        r.rightArmPivot.rotation.set(-2.2 + t * 2.05, 0.0, 0.04);
+        r.bodyPivot.rotation.x = 0.18 * t;
+      } else if (this.activeSwingDir === 'thrust') {
+        r.rightArmPivot.rotation.set(-1.35, -0.05, 0.02);
+        r.bodyPivot.rotation.x = 0.26 * (1 - t * 0.35);
+      } else {
+        const dir = this.activeSwingDir === 'left' ? -1 : 1;
+        r.rightArmPivot.rotation.set(-0.95 + t * 0.5, dir * (0.9 - t * 2.3), 0.35 * dir);
+        r.bodyPivot.rotation.z = dir * -0.16;
+      }
     } else if (this.action === 'attack_recover') {
       r.rightArmPivot.rotation.set(-0.55, -0.4, 0.1);
     } else if (this.action === 'block') {
@@ -1343,6 +1388,10 @@ export class SwarajyaGameEngine {
       playerYaw: this.pyaw,
       camYaw: this.camYaw,
       isAttacking: this.action === 'attack_windup' || this.action === 'attack_active',
+      armedSwingDir: this.armedSwingDir,
+      activeSwingDir: this.activeSwingDir,
+      isParrying: this.parryFlashTimer > 0,
+      isCrouching: this.isCrouching,
       pointerLocked: this.input.isPointerLocked(),
       minimapActors,
       mavlaRole: this.mavlaRole,

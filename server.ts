@@ -4,6 +4,7 @@ import path from 'node:path';
 import express from 'express';
 import type { Request, Response } from 'express';
 import { createHealthHandler } from './server/health';
+import { FortWarAuthority, type FortWarActionInput } from './server/fortWarAuthority';
 import { SwarajyaRoomLoop } from './server/roomLoop';
 import { createWebhookVerifyHandler, verifyWebhookRequest } from './server/webhooks';
 
@@ -33,6 +34,9 @@ export async function createAppServer() {
 
   const httpServer = http.createServer(app);
   const roomLoop = new SwarajyaRoomLoop(httpServer, '/ws');
+  const fortWar = new FortWarAuthority(undefined, (ev) => {
+    roomLoop.broadcastFortFlagSwap(ev);
+  });
 
   // Preserve raw body specifically for HMAC-SHA256 webhook verification
   app.post(
@@ -53,6 +57,7 @@ export async function createAppServer() {
         jasoosiStealthMode: true,
         tacticalUndoStack: true,
         authoritativeMultiplayer: true, // Live /ws roomLoop active
+        playerDrivenFortWar: true, // Human Mavla players only
         webgpuComputeGrass: false,
         cdnPhotogrammetryStreaming: hasServerEnv('VITE_CDN_ASSETS_BASE_URL'),
         actorVoicePackCdn: false,
@@ -61,6 +66,43 @@ export async function createAppServer() {
       },
       updatedAtIso: new Date().toISOString(),
     });
+  });
+
+  // Read-only scaled 17th-century Maratha Empire geospatial manifest
+  app.get('/api/world/empire', (_req: Request, res: Response) => {
+    try {
+      const manifestPath = path.resolve(process.cwd(), 'public/assets/world_empire_manifest.json');
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      res.json(manifest);
+    } catch {
+      res.status(500).json({ error: 'World empire manifest unavailable.' });
+    }
+  });
+
+  // Live Player-Driven Fort Warfare & Village Sovereignty State (24 Forts)
+  app.get('/api/forts/war', (_req: Request, res: Response) => {
+    res.json({
+      product: 'Chhatrapati: The Swarajya Saga — HackifyPro',
+      humanOnlyWarEnforced: true,
+      forts: fortWar.listForts(),
+      villages: fortWar.listVillages(),
+      updatedAtIso: new Date().toISOString(),
+    });
+  });
+
+  // Authoritative Fort War Action — strictly human Mavla players only
+  app.post('/api/forts/war/action', (req: Request, res: Response) => {
+    const body = (req.body || {}) as Partial<FortWarActionInput>;
+    const result = fortWar.applyAction({
+      actionId: String(body.actionId || ''),
+      fortId: String(body.fortId || ''),
+      actorId: String(body.actorId || ''),
+      actorRole: body.actorRole,
+      isHumanPlayer: body.isHumanPlayer === true,
+      action: body.action as FortWarActionInput['action'],
+      targetFaction: body.targetFaction,
+    });
+    res.status(result.ok ? 200 : 400).json(result);
   });
 
   if (isProduction) {
@@ -103,7 +145,7 @@ export async function createAppServer() {
 if (import.meta.url === `file://${process.argv[1]}`) {
   createAppServer().then(({ httpServer, roomLoop }) => {
     httpServer.listen(PORT, '0.0.0.0', () => {
-      console.log(`Swarajya HTTP + WebSocket (/ws) server listening on http://localhost:${PORT}`);
+      console.log(`Chhatrapati: The Swarajya Saga HTTP + WebSocket (/ws) server listening on http://localhost:${PORT}`);
     });
     let shuttingDown = false;
     const shutdown = () => {
