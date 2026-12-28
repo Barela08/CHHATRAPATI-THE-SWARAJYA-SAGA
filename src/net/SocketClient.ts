@@ -57,11 +57,25 @@ export interface LocalFrameInput {
 
 export type SocketStatus = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
 
+export interface FortFlagSwapMessage {
+  fortId: string;
+  previousController: string;
+  newController: string;
+  hoistedBy: string;
+  shivajiOrderMr: string;
+  shivajiOrderHi: string;
+  broadcastAtIso?: string;
+}
+
 export interface SocketClientCallbacks {
   onStatus?: (status: SocketStatus, rttMs: number | null) => void;
   onWelcome?: (peerId: string, tickHz: number) => void;
   onSnapshot?: (peers: PeerSnapshot[], serverTick: number, roomPeerCount: number) => void;
   onIntelDrop?: (intel: IntelDropEvent) => void;
+  onFortFlagSwap?: (event: FortFlagSwapMessage) => void;
+  onWorldEvent?: (event: Record<string, unknown>) => void;
+  onArmyDispatched?: (movement: Record<string, unknown>, army: Record<string, unknown>) => void;
+  onEconomyUpdated?: (economy: Record<string, unknown>) => void;
   onError?: (message: string) => void;
 }
 
@@ -263,6 +277,37 @@ export class SocketClient {
 
     if (msg.type === 'intel_drop' && msg.intel && typeof msg.intel === 'object') {
       this.callbacks.onIntelDrop?.(msg.intel as IntelDropEvent);
+      return;
+    }
+
+    if (msg.type === 'fort_flag_swap' && typeof msg.fortId === 'string') {
+      this.callbacks.onFortFlagSwap?.({
+        fortId: msg.fortId,
+        previousController: String(msg.previousController || ''),
+        newController: String(msg.newController || ''),
+        hoistedBy: String(msg.hoistedBy || ''),
+        shivajiOrderMr: String(msg.shivajiOrderMr || ''),
+        shivajiOrderHi: String(msg.shivajiOrderHi || ''),
+        broadcastAtIso: typeof msg.broadcastAtIso === 'string' ? msg.broadcastAtIso : undefined,
+      });
+      return;
+    }
+
+    if (msg.type === 'world_event' && msg.event && typeof msg.event === 'object') {
+      this.callbacks.onWorldEvent?.(msg.event as Record<string, unknown>);
+      return;
+    }
+
+    if (msg.type === 'army_dispatched' && msg.movement && msg.army) {
+      this.callbacks.onArmyDispatched?.(
+        msg.movement as Record<string, unknown>,
+        msg.army as Record<string, unknown>
+      );
+      return;
+    }
+
+    if (msg.type === 'economy_updated' && msg.economy && typeof msg.economy === 'object') {
+      this.callbacks.onEconomyUpdated?.(msg.economy as Record<string, unknown>);
       return;
     }
 

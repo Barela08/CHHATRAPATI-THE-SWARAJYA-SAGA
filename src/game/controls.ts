@@ -64,7 +64,7 @@ export const DEFAULT_CONTROL_BINDINGS: ControlBindings = {
   dodge: 'KeyQ',
   interact: 'KeyE',
   pause: 'Escape',
-  mute: 'KeyM',
+  mute: 'KeyN',
   restart: 'KeyR',
 };
 

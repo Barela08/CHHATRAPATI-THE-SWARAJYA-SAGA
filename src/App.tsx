@@ -30,6 +30,8 @@ import type {
   LoadingProgress,
 } from './types/game';
 
+import { loadStoredSession, type AuthSession } from './services/auth';
+
 const SettingsModal = lazy(() =>
   import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
 );
@@ -39,6 +41,9 @@ const AboutModal = lazy(() =>
 const WarRoomModal = lazy(() => import('./components/WarRoomModal'));
 const EmpireMapModal = lazy(() =>
   import('./components/EmpireMapModal').then((m) => ({ default: m.EmpireMapModal }))
+);
+const AuthModal = lazy(() =>
+  import('./components/AuthModal').then((m) => ({ default: m.AuthModal }))
 );
 
 function createInitialHud(bestScore: number, muted: boolean): HudSnapshot {
@@ -103,6 +108,8 @@ function SwarajyaGameShell() {
   const [aboutOpen, setAboutOpen] = useState(false);
   const [warRoomOpen, setWarRoomOpen] = useState(false);
   const [empireMapOpen, setEmpireMapOpen] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authSession, setAuthSession] = useState<AuthSession | null>(() => loadStoredSession());
   const [tacticalPlan, setTacticalPlan] = useState<TacticalPlan>(DEFAULT_PLAN);
 
   const [caps, setCaps] = useState(() => detectDeviceCapabilities());
@@ -135,7 +142,13 @@ function SwarajyaGameShell() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
         return;
       }
       if (e.code === 'KeyM' && !e.repeat && (phase === 'title' || phase === 'playing' || phase === 'paused')) {

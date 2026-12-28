@@ -132,6 +132,8 @@ export class SwarajyaRoomLoop {
   private serverTick = 0;
   private totalIntelDrops = 0;
   private draining = false;
+  private frameLimiter = new Map<string, { count: number; resetAt: number }>();
+  private intelLimiter = new Map<string, { count: number; resetAt: number }>();
 
   constructor(httpServer: HttpServer, path = '/ws') {
     this.wss = new WebSocketServer({
@@ -187,15 +189,61 @@ export class SwarajyaRoomLoop {
     shivajiOrderMr: string;
     shivajiOrderHi: string;
   }): void {
+    this.broadcastAllRooms({
+      type: 'fort_flag_swap',
+      ...payload,
+      broadcastAtIso: new Date().toISOString(),
+    });
+  }
+
+  public broadcastWorldEvent(event: Record<string, unknown>): void {
+    this.broadcastAllRooms({
+      type: 'world_event',
+      event,
+      broadcastAtIso: new Date().toISOString(),
+    });
+  }
+
+  public broadcastArmyDispatched(movement: Record<string, unknown>, army: Record<string, unknown>): void {
+    this.broadcastAllRooms({
+      type: 'army_dispatched',
+      movement,
+      army,
+      broadcastAtIso: new Date().toISOString(),
+    });
+  }
+
+  public broadcastEconomyUpdated(economy: Record<string, unknown>): void {
+    this.broadcastAllRooms({
+      type: 'economy_updated',
+      economy,
+      broadcastAtIso: new Date().toISOString(),
+    });
+  }
+
+  private broadcastAllRooms(message: Record<string, unknown>): void {
     for (const room of this.rooms.values()) {
       for (const peer of room.values()) {
-        this.safeSend(peer.socket, {
-          type: 'fort_flag_swap',
-          ...payload,
-          broadcastAtIso: new Date().toISOString(),
-        });
+        this.safeSend(peer.socket, message);
       }
     }
+  }
+
+  private allowPeerRate(
+    store: Map<string, { count: number; resetAt: number }>,
+    peerId: string,
+    maxPerWindow: number,
+    windowMs: number
+  ): boolean {
+    const now = Date.now();
+    const cur = store.get(peerId);
+    if (!cur || now >= cur.resetAt) {
+      store.set(peerId, { count: 1, resetAt: now + windowMs });
+      return true;
+    }
+    if (cur.count >= maxPerWindow) return false;
+    cur.count += 1;
+    return true;
   }
 
   private handleConnection(socket: WebSocket): void {
@@ -273,6 +321,8 @@ export class SwarajyaRoomLoop {
   }
 
   private removeFromRoom(peer: ConnectedPeer): void {
+    this.frameLimiter.delete(peer.state.peerId);
+    this.intelLimiter.delete(peer.state.peerId);
     const room = this.rooms.get(peer.state.roomId);
     if (!room) return;
     room.delete(peer.state.peerId);
@@ -342,6 +392,7 @@ export class SwarajyaRoomLoop {
 
     if (type === 'state_frame') {
       if (!this.rooms.get(peer.state.roomId)?.has(peer.state.peerId)) return;
+      if (!this.allowPeerRate(this.frameLimiter, peer.state.peerId, 40, 1000)) return;
       const seq = sanitizeNumber(msg.seq, 0, 1e9, peer.state.lastSeq);
       if (seq < peer.state.lastSeq) return; // Drop stale out-of-order packets
 
@@ -363,6 +414,14 @@ export class SwarajyaRoomLoop {
     if (type === 'intel_drop') {
       const room = this.rooms.get(peer.state.roomId);
       if (!room) return;
+      if (!this.allowPeerRate(this.intelLimiter, peer.state.peerId, 6, 10_000)) {
+        this.safeSend(peer.socket, {
+          type: 'error',
+          code: 'rate_limited',
+          message: 'Intel pigeon cooldown active. Please wait a few seconds.',
+        });
+        return;
+      }
       const eventId = sanitizeString(msg.eventId, 96, `intel_${crypto.randomBytes(6).toString('hex')}`);
       if (this.intelSeenIds.has(eventId)) return; // Idempotency guard
       this.intelSeenIds.add(eventId);

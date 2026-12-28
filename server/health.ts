@@ -24,7 +24,10 @@ function usesPgBouncerTransactionPort(): boolean {
   }
 }
 
-export function createHealthHandler(getRoomStats: () => RoomHealthStats) {
+export function createHealthHandler(
+  getRoomStats: () => RoomHealthStats,
+  getExtraProbes?: () => Record<string, unknown>
+) {
   const isProduction = process.env.NODE_ENV === 'production';
 
   return (_req: Request, res: Response): void => {
@@ -42,6 +45,7 @@ export function createHealthHandler(getRoomStats: () => RoomHealthStats) {
     const webhookConfigured = hasServerEnv('WEBHOOK_SECRET');
 
     const draining = Boolean(roomStats.draining);
+    const extra = getExtraProbes ? getExtraProbes() : {};
 
     res.status(draining ? 503 : 200).json({
       status: draining ? 'draining' : 'ok',
@@ -74,6 +78,7 @@ export function createHealthHandler(getRoomStats: () => RoomHealthStats) {
           configured: cdnConfigured,
           mode: cdnConfigured ? 'edge_streaming' : 'local_procedural_fallback',
         },
+        ...extra,
       },
       services: {
         supabaseConfigured,

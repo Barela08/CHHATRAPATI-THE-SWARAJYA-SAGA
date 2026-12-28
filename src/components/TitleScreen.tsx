@@ -7,6 +7,8 @@ interface TitleScreenProps {
   onStart: () => void;
   onOpenWarRoom: () => void;
   onOpenEmpireMap?: () => void;
+  onOpenAuth?: () => void;
+  authLabel?: string | null;
   onOpenSettings: () => void;
   onOpenAbout: () => void;
   onChangeLanguage: (lang: LanguageCode) => void;
@@ -18,6 +20,8 @@ export function TitleScreen({
   onStart,
   onOpenWarRoom,
   onOpenEmpireMap,
+  onOpenAuth,
+  authLabel,
   onOpenSettings,
   onOpenAbout,
   onChangeLanguage,
@@ -42,6 +46,15 @@ export function TitleScreen({
           Chhatrapati: The Swarajya Saga
         </span>
         <div className="pointer-events-auto flex items-center gap-2">
+          {onOpenAuth && (
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              className="rounded border border-[#c89b3c]/60 bg-[#1a140f]/90 px-2.5 py-1 text-xs font-semibold text-[#f0c878] transition-colors hover:border-[#f7c85c] hover:text-white whitespace-nowrap shrink-0"
+            >
+              {authLabel ? `⚔ ${authLabel}` : 'Sign In'}
+            </button>
+          )}
           <button
             type="button"
             onClick={onOpenSettings}

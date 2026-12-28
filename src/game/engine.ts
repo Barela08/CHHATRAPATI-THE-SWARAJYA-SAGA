@@ -37,6 +37,8 @@ import { buildShivneriEnvironment, type EnvironmentRig } from './environment';
 import { InputManager } from './input';
 import { ParticlePool } from './particles';
 import { buildWeatherSystem, type WeatherRig } from './weather';
+import { DynamicFlagSystem } from './world/DynamicFlagSystem';
+import { SocketClient } from '../net/SocketClient';
 import {
   COYOTE_TIME_SEC,
   ENEMY_CONFIGS,
@@ -108,6 +110,8 @@ export class SwarajyaGameEngine {
   private terrainRig: TerrainRig;
   private envRig: EnvironmentRig;
   private weatherRig: WeatherRig;
+  private flagSystem: DynamicFlagSystem;
+  private worldSocket: SocketClient | null = null;
   private playerRig: CharacterRig;
   private shivajiRig: CharacterRig;
   private particles: ParticlePool;
@@ -267,6 +271,11 @@ export class SwarajyaGameEngine {
     );
     this.weatherRig.setMode(this.settings.atmosphere, this.settings.fogEnabled);
     this.envRig.setAtmosphere(this.settings.atmosphere);
+
+    this.flagSystem = new DynamicFlagSystem(this.scene);
+    this.flagSystem.registerFlag('shivneri_east_burj', 16.5, getTerrainHeight(16.5, 4.5), 4.5, 'mughal', 7.2);
+    this.syncInitialFortFlag();
+    this.connectWorldFlagSocket();
 
     this.callbacks.onLoadingProgress({ progress: 76, stageKey: 'characters' });
     this.playerRig = createMavlaPlayerRig(this.scene, this.materials);
@@ -1398,18 +1407,59 @@ export class SwarajyaGameEngine {
     });
   }
 
+  private syncInitialFortFlag(): void {
+    fetch('/api/forts/war')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { forts?: Array<{ fortId: string; currentController: string }> } | null) => {
+        if (this.disposed || !data?.forts) return;
+        const shivneri = data.forts.find((f) => f.fortId === 'shivneri');
+        if (shivneri) {
+          this.flagSystem.setFaction('shivneri_east_burj', shivneri.currentController, false);
+        }
+      })
+      .catch(() => {
+        // Offline single-player fallback keeps initial flag safely rendered
+      });
+  }
+
+  private connectWorldFlagSocket(): void {
+    if (typeof window === 'undefined' || typeof WebSocket === 'undefined') return;
+    try {
+      const socket = new SocketClient({
+        onFortFlagSwap: (ev) => {
+          if (this.disposed) return;
+          if (ev.fortId === 'shivneri') {
+            this.flagSystem.setFaction('shivneri_east_burj', ev.newController, true);
+          }
+        },
+      });
+      socket.connect({
+        roomId: 'shivneri_01',
+        displayName: 'Mavla-3D',
+        role: 'vanguard',
+        isGuest: true,
+      });
+      this.worldSocket = socket;
+    } catch {
+      this.worldSocket = null;
+    }
+  }
+
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
     window.removeEventListener('resize', this.handleResize);
     this.canvas.removeEventListener('webglcontextlost', this.handleContextLost);
     this.engine.stopRenderLoop(this.tick);
+    this.worldSocket?.disconnect();
+    this.worldSocket = null;
     this.input.dispose();
     this.audio.dispose();
     this.clearEnemies();
     this.playerRig.dispose();
     this.shivajiRig.dispose();
     this.particles.dispose();
+    this.flagSystem.dispose();
     this.weatherRig.dispose();
     this.envRig.dispose();
     this.terrainRig.dispose();

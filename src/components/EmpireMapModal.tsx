@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getFactionFlagStyle } from '../game/world/DynamicFlagSystem';
 import type { MavlaRoleId } from '../game/terrainGen';
-import { mapToNetworkMavlaRole } from '../net/SocketClient';
+import { SocketClient, mapToNetworkMavlaRole, type SocketStatus } from '../net/SocketClient';
+import { getAuthHeaders, type AuthSession } from '../services/auth';
 
 /**
  * Interactive 17th-Century Maratha Empire Strategic War Map
  * Product: Chhatrapati: The Swarajya Saga — A Product of HackifyPro
  *
- * Inspired by the parchment-and-gold campaign maps with:
- * - Scaled real-world Indian subcontinent & Sahyadri/Konkan geography
- * - Real zoom & pan, 24 historically verified forts, 12 cities, trade roads & sea routes
- * - Live player-driven siege actions wired to POST /api/forts/war/action
- * - Real army recruitment & dispatch march animation between forts
- * - Reactive Chhatrapati Shivaji Maharaj (AI) Marathi/Hindi order card
+ * Fully server-backed & real-time synchronized via WebSocket (/ws):
+ * - 24 historically verified forts, 12 cities, trade roads & coastal sea routes
+ * - Live player-driven Tutari siege sequence -> POST /api/forts/war/action
+ * - Real-time `fort_flag_swap`, `army_dispatched`, `economy_updated`, `world_event`
+ * - Server-authoritative economy, 9 army unit types, Haversine march ETA, naval patrols
+ * - Conquest history ledger & verified historical timeline context (1630–1680)
+ * - Honest persistence mode badge (Live Supabase vs Durable Local Disk Snapshot)
  */
 
 interface EmpireFort {
@@ -34,8 +36,10 @@ interface EmpireFort {
   currentController: string;
   phase: 'peace' | 'siege_declared' | 'outer_breach' | 'garrison_cleared';
   breachMethod: 'gate' | 'cliff' | 'sabotage' | null;
+  initiatedByPlayerId: string | null;
   lastShivajiOrderMr: string | null;
   lastShivajiOrderHi: string | null;
+  captureCount: number;
 }
 
 interface EmpireVillage {
@@ -63,30 +67,126 @@ interface RouteLink {
   passName?: string;
 }
 
-interface ArmyComposition {
-  infantry: number;
+interface ArmyUnits {
+  mavlaInfantry: number;
+  regularInfantry: number;
   cavalry: number;
+  lightCavalry: number;
   archers: number;
+  matchlocks: number;
   artillery: number;
-  ships: number;
+  scouts: number;
+  navalUnits: number;
 }
 
-interface ActiveMarch {
+interface ArmyRecord {
+  armyId: string;
+  name: string;
+  commanderName: string;
+  stationedFortId: string;
+  status: string;
+  units: ArmyUnits;
+  supplies: number;
+  morale: number;
+  fatigue: number;
+}
+
+interface ArmyMovementRecord {
+  movementId: string;
+  armyId: string;
   fromFortId: string;
   toFortId: string;
-  startedAt: number;
+  routeKind: string;
+  distanceKm: number;
+  speedKmh: number;
+  startedAtIso: string;
+  arrivesAtIso: string;
+  status: string;
+}
+
+interface EconomyState {
+  treasury: number;
+  food: number;
+  grain: number;
+  wood: number;
+  stone: number;
+  iron: number;
+  militarySupplies: number;
+  horses: number;
+  navalSupplies: number;
+  tradeGoods: number;
+}
+
+interface NavalVessel {
+  vesselId: string;
+  name: string;
+  vesselClass: string;
+  currentFortId: string;
+  crewCount: number;
+  hullHp: number;
+  cannons: number;
+  status: string;
+}
+
+interface ConquestEventRecord {
+  eventId: string;
+  fortId: string;
+  previousController: string;
+  newController: string;
+  capturedByDisplayName: string;
+  breachMethod: string | null;
+  commanderAfter: string;
+  capturedAtIso: string;
+}
+
+interface PersistenceInfo {
+  persistenceMode: 'supabase' | 'local_disk_fallback' | 'memory_only';
+  supabaseConfigured: boolean;
+  lastSavedAtIso: string | null;
 }
 
 interface EmpireMapModalProps {
   open: boolean;
   playerRole: MavlaRoleId;
+  authSession?: AuthSession | null;
+  onOpenAuth?: () => void;
   onClose: () => void;
   onEnter3DBattle?: (fortId: string) => void;
 }
 
-// Project geographic lat/lon to interactive SVG coordinates (0..1000 x 0..640)
 const VIEW_W = 1000;
 const VIEW_H = 640;
+
+const HISTORICAL_CONTEXT: Record<1646 | 1659 | 1674 | 1677, { title: string; summary: string }> = {
+  1646: {
+    title: '1646 · Torna & Early Swarajya',
+    summary: 'Historical context: Young Shivaji takes control of Torna (Prachandagad), initiating the consolidation of Maval hill forts.',
+  },
+  1659: {
+    title: '1659 · Jawali & Pratapgad',
+    summary: 'Historical context: Decisive campaign against Afzal Khan near Pratapgad expands Swarajya across the Sahyadri ridges.',
+  },
+  1674: {
+    title: '1674 · Raigad Coronation',
+    summary: 'Historical context: Rajyabhisheka at Raigad formally crowns Chhatrapati Shivaji Maharaj as sovereign ruler.',
+  },
+  1677: {
+    title: '1677 · Dakshin Digvijay',
+    summary: 'Historical context: Southern expedition brings Jinji (Gingee) and Vellore into the strategic Maratha sphere.',
+  },
+};
+
+const RECRUIT_SPEC: Array<{ key: keyof ArmyUnits; label: string; batch: number; costGold: number }> = [
+  { key: 'mavlaInfantry', label: 'Mavla', batch: 250, costGold: 200 },
+  { key: 'regularInfantry', label: 'Infantry', batch: 200, costGold: 180 },
+  { key: 'cavalry', label: 'Cavalry', batch: 150, costGold: 350 },
+  { key: 'lightCavalry', label: 'Light Cav', batch: 120, costGold: 300 },
+  { key: 'archers', label: 'Archers', batch: 150, costGold: 220 },
+  { key: 'matchlocks', label: 'Matchlock', batch: 100, costGold: 280 },
+  { key: 'artillery', label: 'Artillery', batch: 20, costGold: 500 },
+  { key: 'scouts', label: 'Scouts', batch: 80, costGold: 190 },
+  { key: 'navalUnits', label: 'Gurabs', batch: 2, costGold: 600 },
+];
 
 function projectIndia(lat: number, lon: number, zoomRegion: 'india' | 'sahyadri'): { x: number; y: number } {
   if (zoomRegion === 'sahyadri') {
@@ -99,7 +199,14 @@ function projectIndia(lat: number, lon: number, zoomRegion: 'india' | 'sahyadri'
   return { x, y };
 }
 
-export function EmpireMapModal({ open, playerRole, onClose, onEnter3DBattle }: EmpireMapModalProps) {
+export function EmpireMapModal({
+  open,
+  playerRole,
+  authSession = null,
+  onOpenAuth,
+  onClose,
+  onEnter3DBattle,
+}: EmpireMapModalProps) {
   const [forts, setForts] = useState<EmpireFort[]>([]);
   const [villages, setVillages] = useState<EmpireVillage[]>([]);
   const [cities, setCities] = useState<EmpireCity[]>([]);
@@ -112,18 +219,19 @@ export function EmpireMapModal({ open, playerRole, onClose, onEnter3DBattle }: E
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const dragRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
 
-  const [treasury, setTreasury] = useState<number>(12450);
-  const [timber, setTimber] = useState<number>(8200);
-  const [iron, setIron] = useState<number>(6750);
-  const [grain, setGrain] = useState<number>(4300);
-  const [army, setArmy] = useState<ArmyComposition>({
-    infantry: 3000,
-    cavalry: 1800,
-    archers: 1200,
-    artillery: 240,
-    ships: 28,
-  });
-  const [activeMarch, setActiveMarch] = useState<ActiveMarch | null>(null);
+  const [economy, setEconomy] = useState<EconomyState | null>(null);
+  const [armies, setArmies] = useState<ArmyRecord[]>([]);
+  const [movements, setMovements] = useState<ArmyMovementRecord[]>([]);
+  const [vessels, setVessels] = useState<NavalVessel[]>([]);
+  const [history, setHistory] = useState<ConquestEventRecord[]>([]);
+  const [weather, setWeather] = useState<string>('clear');
+  const [persistence, setPersistence] = useState<PersistenceInfo | null>(null);
+  const [socketStatus, setSocketStatus] = useState<SocketStatus>('disconnected');
+  const [drawerTab, setDrawerTab] = useState<'army' | 'naval' | 'history' | 'economy'>('army');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [commanderDraft, setCommanderDraft] = useState('');
+  const [nowTick, setNowTick] = useState(() => Date.now());
+
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string>('Select any fort to inspect garrison, march your army, or initiate a player-driven siege.');
   const [shivajiOrder, setShivajiOrder] = useState<{ mr: string; hi: string }>({
@@ -133,9 +241,10 @@ export function EmpireMapModal({ open, playerRole, onClose, onEnter3DBattle }: E
 
   const loadEmpireState = useCallback(async () => {
     try {
-      const [manifestRes, warRes] = await Promise.all([
+      const [manifestRes, warRes, stateRes] = await Promise.all([
         fetch('/api/world/empire'),
         fetch('/api/forts/war'),
+        fetch('/api/empire/state'),
       ]);
       if (manifestRes.ok) {
         const m = await manifestRes.json();
@@ -147,17 +256,67 @@ export function EmpireMapModal({ open, playerRole, onClose, onEnter3DBattle }: E
         const w = await warRes.json();
         setForts(w.forts ?? []);
         setVillages(w.villages ?? []);
+        if (w.persistence) setPersistence(w.persistence);
+      }
+      if (stateRes.ok) {
+        const s = await stateRes.json();
+        if (s.economy) setEconomy(s.economy);
+        setArmies(s.armies ?? []);
+        setMovements(s.movements ?? []);
+        setVessels(s.vessels ?? []);
+        setHistory(s.conquestHistory ?? []);
+        if (s.weather) setWeather(s.weather);
+        if (s.persistence) setPersistence(s.persistence);
       }
     } catch {
       setStatusMsg('Unable to reach server empire API.');
     }
   }, []);
 
+  // Load initial server state + open live WebSocket for real-time fort_flag_swap updates
   useEffect(() => {
-    if (open) {
-      loadEmpireState();
-    }
-  }, [open, loadEmpireState]);
+    if (!open) return;
+    loadEmpireState();
+
+    const socket = new SocketClient({
+      onStatus: (st) => setSocketStatus(st),
+      onFortFlagSwap: (ev) => {
+        setStatusMsg(`LIVE: ${ev.fortId.toUpperCase()} flipped ${ev.previousController} → ${ev.newController} by ${ev.hoistedBy}`);
+        if (ev.shivajiOrderMr && ev.shivajiOrderHi) {
+          setShivajiOrder({ mr: ev.shivajiOrderMr, hi: ev.shivajiOrderHi });
+        }
+        loadEmpireState();
+      },
+      onEconomyUpdated: (eco) => {
+        setEconomy(eco as unknown as EconomyState);
+      },
+      onArmyDispatched: () => {
+        loadEmpireState();
+      },
+    });
+    socket.connect({
+      roomId: 'empire_map_global',
+      displayName: authSession?.displayName || 'Mavla-Map',
+      role: mapToNetworkMavlaRole(playerRole),
+      isGuest: !authSession || authSession.isGuest,
+    });
+
+    const timer = setInterval(() => setNowTick(Date.now()), 500);
+    return () => {
+      clearInterval(timer);
+      socket.disconnect();
+    };
+  }, [open, loadEmpireState, playerRole, authSession]);
+
+  // Escape closes the map cleanly
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
 
   const selectedFort = useMemo(
     () => forts.find((f) => f.fortId === selectedFortId) ?? forts[0] ?? null,
@@ -177,7 +336,30 @@ export function EmpireMapModal({ open, playerRole, onClose, onEnter3DBattle }: E
     [villages, selectedFort]
   );
 
-  const totalSoldiers = army.infantry + army.cavalry + army.archers + army.artillery;
+  const mainArmy = armies[0] ?? null;
+  const totalSoldiers = mainArmy
+    ? mainArmy.units.mavlaInfantry +
+      mainArmy.units.regularInfantry +
+      mainArmy.units.cavalry +
+      mainArmy.units.lightCavalry +
+      mainArmy.units.archers +
+      mainArmy.units.matchlocks +
+      mainArmy.units.artillery +
+      mainArmy.units.scouts
+    : 0;
+
+  const activeMovement = useMemo(
+    () => movements.find((m) => m.status === 'in_transit') ?? null,
+    [movements]
+  );
+
+  const requestHeaders = useCallback(
+    () => ({
+      'Content-Type': 'application/json',
+      ...getAuthHeaders(authSession),
+    }),
+    [authSession]
+  );
 
   const triggerWarAction = useCallback(
     async (
@@ -194,11 +376,11 @@ export function EmpireMapModal({ open, playerRole, onClose, onEnter3DBattle }: E
       try {
         const res = await fetch('/api/forts/war/action', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: requestHeaders(),
           body: JSON.stringify({
             actionId: `ui_${selectedFort.fortId}_${action}_${Date.now()}`,
             fortId: selectedFort.fortId,
-            actorId: 'mv_player_cmdr',
+            actorId: authSession?.uid || 'mv_player_cmdr',
             actorRole: mapToNetworkMavlaRole(playerRole),
             isHumanPlayer: true,
             action,
@@ -213,10 +395,6 @@ export function EmpireMapModal({ open, playerRole, onClose, onEnter3DBattle }: E
           if (data.shivajiOrder) {
             setShivajiOrder({ mr: data.shivajiOrder.mr, hi: data.shivajiOrder.hi });
           }
-          if (action === 'hoist_bhagwa') {
-            setTreasury((prev) => prev + 1200);
-            setGrain((prev) => prev + 450);
-          }
           await loadEmpireState();
         }
       } catch {
@@ -225,26 +403,147 @@ export function EmpireMapModal({ open, playerRole, onClose, onEnter3DBattle }: E
         setBusy(false);
       }
     },
-    [selectedFort, busy, playerRole, loadEmpireState]
+    [selectedFort, busy, playerRole, authSession, requestHeaders, loadEmpireState]
   );
 
-  const handleDispatchArmy = useCallback(() => {
-    if (!selectedFort) return;
-    const originId = selectedFort.fortId === 'raigad' ? 'rajgad' : 'raigad';
-    setActiveMarch({ fromFortId: originId, toFortId: selectedFort.fortId, startedAt: Date.now() });
-    setGrain((prev) => Math.max(0, prev - 180));
-    setStatusMsg(`Dispatched ${totalSoldiers.toLocaleString()} Mavla troops from ${originId.toUpperCase()} toward ${selectedFort.name}.`);
-  }, [selectedFort, totalSoldiers]);
-
-  const handleRecruit = useCallback((kind: keyof ArmyComposition, costGold: number, addCount: number) => {
-    if (treasury < costGold) {
-      setStatusMsg('Insufficient treasury to recruit more units.');
-      return;
+  const handleDispatchArmy = useCallback(async () => {
+    if (!selectedFort || busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch('/api/empire/army/dispatch', {
+        method: 'POST',
+        headers: requestHeaders(),
+        body: JSON.stringify({
+          actionId: `dsp_${selectedFort.fortId}_${Date.now()}`,
+          toFortId: selectedFort.fortId,
+        }),
+      });
+      const data = await res.json();
+      setStatusMsg(data.message || 'Dispatch response received.');
+      await loadEmpireState();
+    } catch {
+      setStatusMsg('Network error dispatching army.');
+    } finally {
+      setBusy(false);
     }
-    setTreasury((prev) => prev - costGold);
-    setArmy((prev) => ({ ...prev, [kind]: prev[kind] + addCount }));
-    setStatusMsg(`Recruited +${addCount} ${kind}.`);
-  }, [treasury]);
+  }, [selectedFort, busy, requestHeaders, loadEmpireState]);
+
+  const handleRecruit = useCallback(
+    async (unitType: keyof ArmyUnits) => {
+      if (busy) return;
+      setBusy(true);
+      try {
+        const res = await fetch('/api/empire/army/recruit', {
+          method: 'POST',
+          headers: requestHeaders(),
+          body: JSON.stringify({
+            actionId: `rec_${unitType}_${Date.now()}`,
+            unitType,
+            batches: 1,
+          }),
+        });
+        const data = await res.json();
+        setStatusMsg(data.message || 'Recruitment complete.');
+        await loadEmpireState();
+      } catch {
+        setStatusMsg('Network error recruiting units.');
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy, requestHeaders, loadEmpireState]
+  );
+
+  const handleRetreat = useCallback(async () => {
+    if (!mainArmy || busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch('/api/empire/army/retreat', {
+        method: 'POST',
+        headers: requestHeaders(),
+        body: JSON.stringify({ armyId: mainArmy.armyId }),
+      });
+      const data = await res.json();
+      setStatusMsg(data.message || 'Army recalled.');
+      await loadEmpireState();
+    } finally {
+      setBusy(false);
+    }
+  }, [mainArmy, busy, requestHeaders, loadEmpireState]);
+
+  const handleCollectTaxes = useCallback(async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch('/api/empire/economy/collect-taxes', {
+        method: 'POST',
+        headers: requestHeaders(),
+        body: JSON.stringify({ actionId: `tax_${Date.now()}` }),
+      });
+      const data = await res.json();
+      setStatusMsg(data.message || 'Taxes collected.');
+      await loadEmpireState();
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, requestHeaders, loadEmpireState]);
+
+  const handleAssignCommander = useCallback(async () => {
+    if (!selectedFort || !commanderDraft.trim() || busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch('/api/empire/army/commander', {
+        method: 'POST',
+        headers: requestHeaders(),
+        body: JSON.stringify({ fortId: selectedFort.fortId, commanderName: commanderDraft.trim() }),
+      });
+      const data = await res.json();
+      setStatusMsg(data.message || 'Commander updated.');
+      setCommanderDraft('');
+      await loadEmpireState();
+    } finally {
+      setBusy(false);
+    }
+  }, [selectedFort, commanderDraft, busy, requestHeaders, loadEmpireState]);
+
+  const handleWeatherChange = useCallback(
+    async (nextWeather: string) => {
+      try {
+        const res = await fetch('/api/empire/world/weather', {
+          method: 'POST',
+          headers: requestHeaders(),
+          body: JSON.stringify({ weather: nextWeather }),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          setWeather(data.weather);
+          setStatusMsg(`Weather changed to ${data.weather} (affects army travel speed).`);
+        }
+      } catch {
+        setStatusMsg('Failed to update weather.');
+      }
+    },
+    [requestHeaders]
+  );
+
+  const handleNavalPatrol = useCallback(
+    async (vesselId: string, toFortId: string) => {
+      setBusy(true);
+      try {
+        const res = await fetch('/api/empire/naval/patrol', {
+          method: 'POST',
+          headers: requestHeaders(),
+          body: JSON.stringify({ vesselId, toFortId }),
+        });
+        const data = await res.json();
+        setStatusMsg(data.message || 'Naval patrol updated.');
+        await loadEmpireState();
+      } finally {
+        setBusy(false);
+      }
+    },
+    [requestHeaders, loadEmpireState]
+  );
 
   if (!open) return null;
 
@@ -252,6 +551,17 @@ export function EmpireMapModal({ open, playerRole, onClose, onEnter3DBattle }: E
   for (const f of forts) {
     fortPosMap.set(f.fortId, projectIndia(f.lat, f.lon, regionView));
   }
+
+  const marchProgress = activeMovement
+    ? Math.max(
+        0,
+        Math.min(
+          1,
+          (nowTick - Date.parse(activeMovement.startedAtIso)) /
+            Math.max(1000, Date.parse(activeMovement.arrivesAtIso) - Date.parse(activeMovement.startedAtIso))
+        )
+      )
+    : 0;
 
   return (
     <div
@@ -261,27 +571,53 @@ export function EmpireMapModal({ open, playerRole, onClose, onEnter3DBattle }: E
       aria-label="Chhatrapati: The Swarajya Saga Empire War Map"
     >
       {/* Top Antique Gold Resource & Calendar Bar */}
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#c89b3c]/60 bg-[#1a140f] px-4 py-2 shadow-lg">
-        <div className="flex items-center gap-3">
-          <span className="font-display text-sm font-bold tracking-wider text-[#f0c878] sm:text-base">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#c89b3c]/60 bg-[#1a140f] px-3 py-2 shadow-lg sm:px-4">
+        <div className="flex items-center gap-2">
+          <span className="font-display text-xs font-bold tracking-wider text-[#f0c878] sm:text-base">
             CHHATRAPATI: THE SWARAJYA SAGA
           </span>
           <span className="hidden rounded border border-[#c89b3c]/40 bg-[#2a2016] px-2 py-0.5 text-[10px] font-semibold tracking-wider text-[#e2b45d] sm:inline">
-            A Product of HackifyPro
+            HackifyPro
+          </span>
+          <span
+            className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
+              persistence?.persistenceMode === 'supabase'
+                ? 'bg-[#123320] text-[#39E879]'
+                : 'bg-[#362814] text-[#f7c85c]'
+            }`}
+            title="Active server persistence backend"
+          >
+            {persistence?.persistenceMode === 'supabase' ? 'Supabase Live' : 'Local Disk Snapshot'}
+          </span>
+          <span
+            className={`hidden rounded px-1.5 py-0.5 text-[9px] font-bold uppercase sm:inline ${
+              socketStatus === 'connected' ? 'bg-[#123320] text-[#39E879]' : 'bg-[#361c1c] text-[#ef9a9a]'
+            }`}
+          >
+            WS {socketStatus}
           </span>
         </div>
 
-        {/* Live Economy Strip */}
-        <div className="font-mono-num flex flex-wrap items-center gap-3 text-[11px] font-semibold text-[#f4ede1]">
-          <span title="Treasury">🪙 {treasury.toLocaleString()}</span>
-          <span title="Timber">🪵 {timber.toLocaleString()}</span>
-          <span title="Iron">⛏ {iron.toLocaleString()}</span>
-          <span title="Grain">🌾 {grain.toLocaleString()}</span>
+        {/* Live Server Economy Strip */}
+        <div className="font-mono-num flex flex-wrap items-center gap-2.5 text-[11px] font-semibold text-[#f4ede1]">
+          <span title="Treasury">🪙 {(economy?.treasury ?? 0).toLocaleString()}</span>
+          <span title="Timber">🪵 {(economy?.wood ?? 0).toLocaleString()}</span>
+          <span title="Iron">⛏ {(economy?.iron ?? 0).toLocaleString()}</span>
+          <span title="Grain">🌾 {(economy?.grain ?? 0).toLocaleString()}</span>
           <span title="Active Mavla Army">⚔ {totalSoldiers.toLocaleString()}</span>
         </div>
 
-        {/* Region View + Campaign Year + Close */}
-        <div className="flex items-center gap-1.5">
+        {/* Region View + Campaign Year + Controls */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {onOpenAuth && (
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              className="rounded border border-[#c89b3c]/50 bg-[#231b14] px-2 py-1 text-[10px] font-semibold text-[#f0c878]"
+            >
+              {authSession ? authSession.displayName : 'Identity'}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -289,13 +625,13 @@ export function EmpireMapModal({ open, playerRole, onClose, onEnter3DBattle }: E
               setPan({ x: 0, y: 0 });
               setZoom(1);
             }}
-            className={`rounded px-2.5 py-1 text-[11px] font-semibold ${
+            className={`rounded px-2 py-1 text-[11px] font-semibold ${
               regionView === 'sahyadri'
                 ? 'bg-[#e67e22] text-[#14100d]'
                 : 'border border-[#c89b3c]/40 bg-[#231b14] text-[#f4ede1]'
             }`}
           >
-            Sahyadri & Konkan
+            Sahyadri
           </button>
           <button
             type="button"
@@ -304,13 +640,13 @@ export function EmpireMapModal({ open, playerRole, onClose, onEnter3DBattle }: E
               setPan({ x: 0, y: 0 });
               setZoom(1);
             }}
-            className={`rounded px-2.5 py-1 text-[11px] font-semibold ${
+            className={`rounded px-2 py-1 text-[11px] font-semibold ${
               regionView === 'india'
                 ? 'bg-[#e67e22] text-[#14100d]'
                 : 'border border-[#c89b3c]/40 bg-[#231b14] text-[#f4ede1]'
             }`}
           >
-            All-India Map
+            All-India
           </button>
           <select
             aria-label="Campaign Year"
@@ -323,6 +659,25 @@ export function EmpireMapModal({ open, playerRole, onClose, onEnter3DBattle }: E
             <option value={1674}>1674 · Coronation</option>
             <option value={1677}>1677 · Dakshin</option>
           </select>
+          <select
+            aria-label="Weather"
+            value={weather}
+            onChange={(e) => handleWeatherChange(e.target.value)}
+            className="rounded border border-[#c89b3c]/50 bg-[#231b14] px-2 py-1 text-[11px] font-semibold text-[#d9eef2]"
+          >
+            <option value="clear">Clear</option>
+            <option value="dusk">Dusk</option>
+            <option value="mist">Mist</option>
+            <option value="monsoon">Monsoon</option>
+            <option value="storm">Storm</option>
+          </select>
+          <button
+            type="button"
+            onClick={() => setDrawerOpen((v) => !v)}
+            className="rounded border border-[#c89b3c]/60 bg-[#2b2016] px-2.5 py-1 text-[11px] font-semibold text-[#f0c878]"
+          >
+            {drawerOpen ? 'Hide Panels' : 'Empire Panels'}
+          </button>
           <button
             type="button"
             onClick={onClose}
@@ -352,6 +707,19 @@ export function EmpireMapModal({ open, playerRole, onClose, onEnter3DBattle }: E
           })}
         </div>
         <span className="text-[11px] text-[#f0c878]/90">{statusMsg}</span>
+      </div>
+
+      {/* Historical Context Banner for selected Campaign Year */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#c89b3c]/20 bg-[#18120c] px-4 py-1 text-[10px] text-[#cbba9b]">
+        <span>
+          <strong className="text-[#e2b45d]">{HISTORICAL_CONTEXT[campaignYear].title}:</strong>{' '}
+          {HISTORICAL_CONTEXT[campaignYear].summary}
+        </span>
+        {activeMovement && (
+          <span className="font-semibold text-[#ffbe5c]">
+            March in progress: {activeMovement.fromFortId.toUpperCase()} → {activeMovement.toFortId.toUpperCase()} ({Math.round(marchProgress * 100)}%, {activeMovement.distanceKm} km @ {activeMovement.speedKmh} km/h)
+          </span>
+        )}
       </div>
 
       {/* Main Interactive Parchment Map Canvas */}
@@ -392,11 +760,9 @@ export function EmpireMapModal({ open, playerRole, onClose, onEnter3DBattle }: E
             </linearGradient>
           </defs>
 
-          {/* Sea backdrop */}
           <rect x="0" y="0" width={VIEW_W} height={VIEW_H} fill="url(#seaGrad)" />
 
           <g transform={`translate(${VIEW_W / 2 + pan.x}, ${VIEW_H / 2 + pan.y}) scale(${zoom}) translate(${-VIEW_W / 2}, ${-VIEW_H / 2})`}>
-            {/* Scaled Historical Coastline / Landmass Silhouette */}
             {regionView === 'india' ? (
               <path
                 d="M170 70 L320 55 L480 85 L620 120 L760 155 L825 225 L790 295 L700 320 L650 375 L560 445 L495 540 L455 585 L425 530 L380 435 L330 345 L290 260 L215 245 L180 185 Z"
@@ -413,7 +779,7 @@ export function EmpireMapModal({ open, playerRole, onClose, onEnter3DBattle }: E
               />
             )}
 
-            {/* Dynamic Territory Influence Halos */}
+            {/* Territory Influence Halos */}
             {forts.map((f) => {
               const p = fortPosMap.get(f.fortId);
               if (!p) return null;
@@ -433,7 +799,7 @@ export function EmpireMapModal({ open, playerRole, onClose, onEnter3DBattle }: E
               );
             })}
 
-            {/* Trade Roads & Mountain Passes (Ghats) */}
+            {/* Trade Roads */}
             {roads.map((r) => {
               const a = fortPosMap.get(r.from);
               const b = fortPosMap.get(r.to);
@@ -453,7 +819,7 @@ export function EmpireMapModal({ open, playerRole, onClose, onEnter3DBattle }: E
               );
             })}
 
-            {/* Coastal Gurab Sea Routes */}
+            {/* Sea Routes */}
             {seaRoutes.map((s) => {
               const a = fortPosMap.get(s.from);
               const b = fortPosMap.get(s.to);
@@ -473,25 +839,25 @@ export function EmpireMapModal({ open, playerRole, onClose, onEnter3DBattle }: E
               );
             })}
 
-            {/* Dispatched Army March Arrow */}
-            {activeMarch && (() => {
-              const a = fortPosMap.get(activeMarch.fromFortId);
-              const b = fortPosMap.get(activeMarch.toFortId);
+            {/* Real-Time Animated Army March Marker */}
+            {activeMovement && (() => {
+              const a = fortPosMap.get(activeMovement.fromFortId);
+              const b = fortPosMap.get(activeMovement.toFortId);
               if (!a || !b) return null;
+              const mx = a.x + (b.x - a.x) * marchProgress;
+              const my = a.y + (b.y - a.y) * marchProgress;
               return (
-                <line
-                  x1={a.x}
-                  y1={a.y}
-                  x2={b.x}
-                  y2={b.y}
-                  stroke="#ff9f1a"
-                  strokeWidth="4"
-                  strokeDasharray="10 6"
-                />
+                <g>
+                  <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#ff9f1a" strokeWidth="4" strokeDasharray="10 6" />
+                  <circle cx={mx} cy={my} r="8" fill="#e67e22" stroke="#fff" strokeWidth="2" />
+                  <text x={mx} y={my - 12} textAnchor="middle" fontSize="9" fontWeight="700" fill="#14100d">
+                    {Math.round(marchProgress * 100)}%
+                  </text>
+                </g>
               );
             })()}
 
-            {/* Major Subcontinent Cities (visible in All-India view) */}
+            {/* Major Cities */}
             {regionView === 'india' &&
               cities.map((c) => {
                 const p = projectIndia(c.lat, c.lon, 'india');
@@ -499,13 +865,7 @@ export function EmpireMapModal({ open, playerRole, onClose, onEnter3DBattle }: E
                 return (
                   <g key={c.id} transform={`translate(${p.x}, ${p.y})`}>
                     <circle r="3.5" fill={st.primaryHex} stroke="#2a1d11" strokeWidth="1" />
-                    <text
-                      y="-7"
-                      textAnchor="middle"
-                      fontSize="9"
-                      fontWeight="700"
-                      fill="#2b1e11"
-                    >
+                    <text y="-7" textAnchor="middle" fontSize="9" fontWeight="700" fill="#2b1e11">
                       {c.name}
                     </text>
                   </g>
@@ -528,10 +888,7 @@ export function EmpireMapModal({ open, playerRole, onClose, onEnter3DBattle }: E
                     setSelectedFortId(f.fortId);
                   }}
                 >
-                  {isSelected && (
-                    <circle r="18" fill="none" stroke="#ffd166" strokeWidth="2.8" />
-                  )}
-                  {/* Fort Keep Silhouette */}
+                  {isSelected && <circle r="18" fill="none" stroke="#ffd166" strokeWidth="2.8" />}
                   <rect
                     x="-7"
                     y="-7"
@@ -542,7 +899,6 @@ export function EmpireMapModal({ open, playerRole, onClose, onEnter3DBattle }: E
                     stroke="#f4ede1"
                     strokeWidth="1.4"
                   />
-                  {/* Mast + Dynamic Faction Dhwaj */}
                   <line x1="0" y1="-7" x2="0" y2="-23" stroke="#22170e" strokeWidth="1.6" />
                   <polygon
                     points={
@@ -554,24 +910,14 @@ export function EmpireMapModal({ open, playerRole, onClose, onEnter3DBattle }: E
                     stroke={style.trimHex}
                     strokeWidth="0.9"
                   />
-                  {/* Active Siege Badge */}
-                  {f.phase !== 'peace' && (
-                    <circle cx="9" cy="-21" r="4.5" fill="#e53935" stroke="#fff" strokeWidth="1" />
-                  )}
-                  <text
-                    y="19"
-                    textAnchor="middle"
-                    fontSize={regionView === 'sahyadri' ? '10.5' : '8.5'}
-                    fontWeight="700"
-                    fill="#1f140a"
-                  >
+                  {f.phase !== 'peace' && <circle cx="9" cy="-21" r="4.5" fill="#e53935" stroke="#fff" strokeWidth="1" />}
+                  <text y="19" textAnchor="middle" fontSize={regionView === 'sahyadri' ? '10.5' : '8.5'} fontWeight="700" fill="#1f140a">
                     {f.name}
                   </text>
                 </g>
               );
             })}
 
-            {/* Ocean Water Labels */}
             <text x="115" y="420" fontSize="18" fontStyle="italic" fill="#d9eef2" opacity="0.72">
               Arabian Sea
             </text>
@@ -583,14 +929,149 @@ export function EmpireMapModal({ open, playerRole, onClose, onEnter3DBattle }: E
           </g>
         </svg>
 
-        {/* Top-Right Chhatrapati Shivaji Maharaj (AI) Order Card */}
-        <div className="pointer-events-none absolute top-3 right-3 w-[min(320px,42vw)] rounded border border-[#c89b3c]/75 bg-[#19130d]/92 p-3 shadow-xl">
+        {/* Top-Right Shivaji Maharaj (AI) Order Card */}
+        <div className="pointer-events-none absolute top-3 right-3 hidden w-[300px] rounded border border-[#c89b3c]/75 bg-[#19130d]/92 p-3 shadow-xl sm:block">
           <div className="font-display text-[11px] font-bold tracking-wider text-[#f0c878]">
             Chhatrapati Shivaji Maharaj (AI)
           </div>
           <p className="font-deva mt-1 text-xs leading-snug text-[#f4ede1]">{shivajiOrder.mr}</p>
           <p className="font-deva mt-1 text-[11px] leading-snug text-[#d6c3a1]">{shivajiOrder.hi}</p>
         </div>
+
+        {/* Side Empire Management Drawer (Army, Naval, History, Economy) */}
+        {drawerOpen && (
+          <div className="absolute top-3 right-3 bottom-14 z-20 flex w-[min(360px,94vw)] flex-col overflow-hidden rounded border border-[#c89b3c]/80 bg-[#18120d]/96 shadow-2xl">
+            <div className="grid grid-cols-4 border-b border-[#c89b3c]/30 bg-[#231b14] text-[10px] font-bold">
+              {(['army', 'naval', 'economy', 'history'] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setDrawerTab(t)}
+                  className={`py-2 uppercase ${drawerTab === t ? 'bg-[#e67e22] text-[#14100d]' : 'text-[#cbba9b]'}`}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3 text-xs">
+              {drawerTab === 'army' && mainArmy && (
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="font-display font-bold text-[#f0c878]">{mainArmy.name}</div>
+                      <div className="text-[10px] text-[#cbba9b]">
+                        Status: {mainArmy.status} · Stationed: {mainArmy.stationedFortId.toUpperCase()} · Morale {mainArmy.morale}%
+                      </div>
+                    </div>
+                    {mainArmy.status === 'marching' || mainArmy.status === 'sailing' ? (
+                      <button
+                        type="button"
+                        onClick={handleRetreat}
+                        className="rounded bg-[#b71c1c] px-2 py-1 text-[10px] font-bold text-white"
+                      >
+                        Retreat
+                      </button>
+                    ) : null}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {RECRUIT_SPEC.map((spec) => (
+                      <button
+                        key={spec.key}
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleRecruit(spec.key)}
+                        className="rounded border border-[#c89b3c]/40 bg-[#261d15] p-2 text-left hover:border-[#f0c878] disabled:opacity-50"
+                      >
+                        <div className="font-bold text-[#f4ede1]">
+                          {spec.label}: {mainArmy.units[spec.key]}
+                        </div>
+                        <div className="text-[10px] text-[#e2b45d]">
+                          +{spec.batch} · 🪙 {spec.costGold}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {drawerTab === 'naval' && (
+                <div className="space-y-2">
+                  <div className="text-[10px] text-[#cbba9b]">Konkan Armada Vessels (Jala Durg patrols)</div>
+                  {vessels.map((v) => (
+                    <div key={v.vesselId} className="rounded border border-[#c89b3c]/35 bg-[#261d15] p-2">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-[#f0c878]">{v.name}</span>
+                        <span className="text-[10px] uppercase text-[#00C8D7]">{v.status}</span>
+                      </div>
+                      <div className="mt-0.5 text-[10px] text-[#d6c5aa]">
+                        Class: {v.vesselClass} · Crew {v.crewCount} · Cannons {v.cannons} · At {v.currentFortId.toUpperCase()}
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        {['sindhudurg', 'vijaydurg', 'khanderi', 'janjira'].map((port) => (
+                          <button
+                            key={port}
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleNavalPatrol(v.vesselId, port)}
+                            className="rounded border border-[#00C8D7]/40 bg-[#132229] px-1.5 py-0.5 text-[9px] text-[#d9eef2]"
+                          >
+                            Patrol {port}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {drawerTab === 'economy' && economy && (
+                <div className="space-y-2.5">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={handleCollectTaxes}
+                    className="w-full rounded bg-[#e67e22] py-2 text-xs font-bold text-[#14100d] disabled:opacity-50"
+                  >
+                    Collect Swarajya Village Taxes
+                  </button>
+                  <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                    <div className="rounded bg-[#261d15] p-2">Treasury: <strong>{economy.treasury}</strong></div>
+                    <div className="rounded bg-[#261d15] p-2">Food: <strong>{economy.food}</strong></div>
+                    <div className="rounded bg-[#261d15] p-2">Grain: <strong>{economy.grain}</strong></div>
+                    <div className="rounded bg-[#261d15] p-2">Wood: <strong>{economy.wood}</strong></div>
+                    <div className="rounded bg-[#261d15] p-2">Stone: <strong>{economy.stone}</strong></div>
+                    <div className="rounded bg-[#261d15] p-2">Iron: <strong>{economy.iron}</strong></div>
+                    <div className="rounded bg-[#261d15] p-2">Mil. Supplies: <strong>{economy.militarySupplies}</strong></div>
+                    <div className="rounded bg-[#261d15] p-2">Horses: <strong>{economy.horses}</strong></div>
+                    <div className="rounded bg-[#261d15] p-2">Naval Supplies: <strong>{economy.navalSupplies}</strong></div>
+                    <div className="rounded bg-[#261d15] p-2">Trade Goods: <strong>{economy.tradeGoods}</strong></div>
+                  </div>
+                </div>
+              )}
+
+              {drawerTab === 'history' && (
+                <div className="space-y-2">
+                  {history.length === 0 ? (
+                    <div className="text-[11px] text-[#cbba9b]">No conquests recorded yet in this world state.</div>
+                  ) : (
+                    history.map((h) => (
+                      <div key={h.eventId} className="rounded border border-[#c89b3c]/30 bg-[#261d15] p-2 text-[10px]">
+                        <div className="font-bold text-[#f0c878]">
+                          {h.fortId.toUpperCase()}: {h.previousController} → {h.newController}
+                        </div>
+                        <div className="text-[#d6c5aa]">
+                          By {h.capturedByDisplayName} · Method: {h.breachMethod || 'direct'} · Killedar: {h.commanderAfter}
+                        </div>
+                        <div className="text-[#98a8a0]">{new Date(h.capturedAtIso).toLocaleString()}</div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Zoom Controls */}
         <div className="absolute top-3 left-3 flex flex-col gap-1">
@@ -614,7 +1095,7 @@ export function EmpireMapModal({ open, playerRole, onClose, onEnter3DBattle }: E
 
         {/* Bottom-Left Selected Fort Inspector Panel */}
         {selectedFort && (
-          <div className="absolute bottom-3 left-3 w-[min(335px,92vw)] rounded border border-[#c89b3c]/80 bg-[#18120d]/94 p-3 shadow-2xl">
+          <div className="absolute bottom-3 left-3 w-[min(340px,94vw)] rounded border border-[#c89b3c]/80 bg-[#18120d]/95 p-3 shadow-2xl">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h3 className="font-display text-sm font-bold text-[#f0c878]">
@@ -636,28 +1117,38 @@ export function EmpireMapModal({ open, playerRole, onClose, onEnter3DBattle }: E
             </div>
 
             <div className="mt-2 grid grid-cols-3 gap-1.5 text-[10px] text-[#e8dcc8]">
-              <div className="rounded bg-[#261d15] px-2 py-1">
-                Garrison: <strong>{selectedFort.garrison}</strong>
-              </div>
-              <div className="rounded bg-[#261d15] px-2 py-1">
-                Defence: <strong>{selectedFort.defenceStrength}</strong>
-              </div>
-              <div className="rounded bg-[#261d15] px-2 py-1">
-                Supplies: <strong>{selectedFort.supplies}%</strong>
-              </div>
+              <div className="rounded bg-[#261d15] px-2 py-1">Garrison: <strong>{selectedFort.garrison}</strong></div>
+              <div className="rounded bg-[#261d15] px-2 py-1">Defence: <strong>{selectedFort.defenceStrength}</strong></div>
+              <div className="rounded bg-[#261d15] px-2 py-1">Supplies: <strong>{selectedFort.supplies}%</strong></div>
             </div>
 
-            <p className="mt-2 text-[11px] leading-snug text-[#d6c5aa]">
-              {selectedFort.historicalNote}
-            </p>
+            <div className="mt-1.5 flex items-center gap-1.5 text-[10px]">
+              <span className="text-[#cbba9b] truncate">Killedar: {selectedFort.commander}</span>
+              <input
+                type="text"
+                placeholder="Rename"
+                value={commanderDraft}
+                onChange={(e) => setCommanderDraft(e.target.value)}
+                className="w-20 rounded border border-[#c89b3c]/35 bg-[#120e0a] px-1.5 py-0.5 text-[10px] text-white"
+              />
+              <button
+                type="button"
+                disabled={!commanderDraft.trim() || busy}
+                onClick={handleAssignCommander}
+                className="rounded bg-[#3a2a1c] px-1.5 py-0.5 text-[9px] font-bold text-[#f0c878] disabled:opacity-40"
+              >
+                Set
+              </button>
+            </div>
+
+            <p className="mt-1.5 text-[11px] leading-snug text-[#d6c5aa]">{selectedFort.historicalNote}</p>
             {connectedVillages.length > 0 && (
-              <div className="mt-1.5 text-[10px] text-[#39E879]">
-                Linked Gaav: {connectedVillages.map((v) => `${v.name} (${v.morale}% morale)`).join(', ')}
+              <div className="mt-1 text-[10px] text-[#39E879]">
+                Linked Gaav: {connectedVillages.map((v) => `${v.name} (${v.controller}, ${v.morale}%)`).join(', ')}
               </div>
             )}
 
-            {/* Player-Driven Siege Loop Controls */}
-            <div className="mt-2.5 flex flex-wrap gap-1.5">
+            <div className="mt-2 flex flex-wrap gap-1.5">
               {selectedFort.phase === 'peace' && (
                 <>
                   <button
@@ -670,8 +1161,9 @@ export function EmpireMapModal({ open, playerRole, onClose, onEnter3DBattle }: E
                   </button>
                   <button
                     type="button"
+                    disabled={busy}
                     onClick={handleDispatchArmy}
-                    className="rounded border border-[#c89b3c]/70 bg-[#2a2016] px-2.5 py-1.5 text-[11px] font-semibold text-[#f0c878] hover:bg-[#3a2c1e]"
+                    className="rounded border border-[#c89b3c]/70 bg-[#2a2016] px-2.5 py-1.5 text-[11px] font-semibold text-[#f0c878] hover:bg-[#3a2c1e] disabled:opacity-50"
                   >
                     Send Army
                   </button>
@@ -679,58 +1171,29 @@ export function EmpireMapModal({ open, playerRole, onClose, onEnter3DBattle }: E
               )}
               {selectedFort.phase === 'siege_declared' && (
                 <>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => triggerWarAction('breach_gate')}
-                    className="rounded bg-[#b84a14] px-2.5 py-1.5 text-[11px] font-bold text-white"
-                  >
+                  <button type="button" disabled={busy} onClick={() => triggerWarAction('breach_gate')} className="rounded bg-[#b84a14] px-2.5 py-1.5 text-[11px] font-bold text-white">
                     Breach Gate
                   </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => triggerWarAction('cliff_infiltrate')}
-                    className="rounded bg-[#8a5a18] px-2.5 py-1.5 text-[11px] font-bold text-white"
-                  >
+                  <button type="button" disabled={busy} onClick={() => triggerWarAction('cliff_infiltrate')} className="rounded bg-[#8a5a18] px-2.5 py-1.5 text-[11px] font-bold text-white">
                     Climb Cliff
                   </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => triggerWarAction('jasoosi_sabotage')}
-                    className="rounded bg-[#1a6a70] px-2.5 py-1.5 text-[11px] font-bold text-white"
-                  >
+                  <button type="button" disabled={busy} onClick={() => triggerWarAction('jasoosi_sabotage')} className="rounded bg-[#1a6a70] px-2.5 py-1.5 text-[11px] font-bold text-white">
                     Jasoosi Sabotage
                   </button>
                 </>
               )}
               {selectedFort.phase === 'outer_breach' && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => triggerWarAction('clear_garrison')}
-                  className="rounded bg-[#a82b1e] px-3 py-1.5 text-[11px] font-bold text-white"
-                >
+                <button type="button" disabled={busy} onClick={() => triggerWarAction('clear_garrison')} className="rounded bg-[#a82b1e] px-3 py-1.5 text-[11px] font-bold text-white">
                   Clear Garrison
                 </button>
               )}
               {selectedFort.phase === 'garrison_cleared' && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => triggerWarAction('hoist_bhagwa')}
-                  className="rounded bg-[#e67e22] px-3 py-1.5 text-[11px] font-bold text-[#14100d] shadow-md hover:bg-[#f39c12]"
-                >
+                <button type="button" disabled={busy} onClick={() => triggerWarAction('hoist_bhagwa')} className="rounded bg-[#e67e22] px-3 py-1.5 text-[11px] font-bold text-[#14100d] shadow-md hover:bg-[#f39c12]">
                   🚩 Hoist Bhagwa Dhwaj
                 </button>
               )}
               {onEnter3DBattle && (
-                <button
-                  type="button"
-                  onClick={() => onEnter3DBattle(selectedFort.fortId)}
-                  className="rounded border border-[#39E879]/60 bg-[#132219] px-2.5 py-1.5 text-[11px] font-semibold text-[#39E879]"
-                >
+                <button type="button" onClick={() => onEnter3DBattle(selectedFort.fortId)} className="rounded border border-[#39E879]/60 bg-[#132219] px-2.5 py-1.5 text-[11px] font-semibold text-[#39E879]">
                   Enter 3D Battle
                 </button>
               )}
@@ -738,27 +1201,23 @@ export function EmpireMapModal({ open, playerRole, onClose, onEnter3DBattle }: E
           </div>
         )}
 
-        {/* Bottom-Center Army Recruitment Bar */}
-        <div className="hidden lg:flex absolute bottom-3 left-[360px] right-3 items-center justify-between gap-2 rounded border border-[#c89b3c]/70 bg-[#18120d]/92 px-3 py-2 shadow-xl">
+        {/* Bottom-Center Server-Backed Quick Army Recruitment Bar */}
+        <div className="hidden lg:flex absolute bottom-3 left-[366px] right-3 items-center justify-between gap-2 rounded border border-[#c89b3c]/70 bg-[#18120d]/92 px-3 py-2 shadow-xl">
           <div className="text-[11px] font-bold text-[#f0c878]">
             Your Army · {totalSoldiers.toLocaleString()}
           </div>
           <div className="flex items-center gap-2 text-[10px]">
-            <button type="button" onClick={() => handleRecruit('infantry', 200, 250)} className="rounded border border-[#c89b3c]/40 bg-[#271e16] px-2 py-1 hover:border-[#f0c878]">
-              Mavla {army.infantry} (+250)
-            </button>
-            <button type="button" onClick={() => handleRecruit('cavalry', 350, 150)} className="rounded border border-[#c89b3c]/40 bg-[#271e16] px-2 py-1 hover:border-[#f0c878]">
-              Cavalry {army.cavalry} (+150)
-            </button>
-            <button type="button" onClick={() => handleRecruit('archers', 220, 150)} className="rounded border border-[#c89b3c]/40 bg-[#271e16] px-2 py-1 hover:border-[#f0c878]">
-              Archers {army.archers} (+150)
-            </button>
-            <button type="button" onClick={() => handleRecruit('artillery', 500, 20)} className="rounded border border-[#c89b3c]/40 bg-[#271e16] px-2 py-1 hover:border-[#f0c878]">
-              Artillery {army.artillery} (+20)
-            </button>
-            <button type="button" onClick={() => handleRecruit('ships', 600, 2)} className="rounded border border-[#c89b3c]/40 bg-[#271e16] px-2 py-1 hover:border-[#f0c878]">
-              Gurabs {army.ships} (+2)
-            </button>
+            {RECRUIT_SPEC.filter((r) => ['mavlaInfantry', 'cavalry', 'archers', 'artillery', 'navalUnits'].includes(r.key)).map((spec) => (
+              <button
+                key={spec.key}
+                type="button"
+                disabled={busy}
+                onClick={() => handleRecruit(spec.key)}
+                className="rounded border border-[#c89b3c]/40 bg-[#271e16] px-2 py-1 hover:border-[#f0c878] disabled:opacity-50"
+              >
+                {spec.label} {mainArmy?.units[spec.key] ?? 0} (+{spec.batch})
+              </button>
+            ))}
           </div>
         </div>
       </div>
