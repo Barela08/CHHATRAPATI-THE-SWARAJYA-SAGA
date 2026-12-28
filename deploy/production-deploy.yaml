@@ -1,0 +1,315 @@
+# ============================================================================
+# Swarajya: Rise of the Mavlas — A Product of HackifyPro
+# Production Kubernetes Deployment, Horizontal Autoscaling & Sticky WS Routing
+#
+# Architecture:
+#   - Static Vite/React bundle + Draco/KTX2 forts + MR/HI voice packs served
+#     from global Edge CDN (see deploy/cdn-edge-headers.json).
+#   - Authoritative 20Hz WebSocket room shards (server/roomLoop.ts) run behind
+#     an ingress configured for sticky fort-lobby routing (`?room=` / cookie)
+#     with graceful SIGTERM drain so rolling deploys avoid sudden drops.
+#   - Secrets MUST be created out-of-band via External Secrets / Vault / Cloud
+#     Secret Manager and referenced only via secretKeyRef (never inline).
+# ============================================================================
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: swarajya-prod
+  labels:
+    app.kubernetes.io/part-of: swarajya-hackifypro
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: swarajya-ws-shard
+  namespace: swarajya-prod
+  labels:
+    app: swarajya-ws-shard
+    product: swarajya-rise-of-the-mavlas
+    vendor: hackifypro
+spec:
+  replicas: 4
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: swarajya-ws-shard
+  template:
+    metadata:
+      labels:
+        app: swarajya-ws-shard
+        tier: realtime-shard
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: "/api/health"
+        prometheus.io/port: "3000"
+    spec:
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: swarajya-ws-shard
+      containers:
+        - name: swarajya-shard
+          image: ghcr.io/hackifypro/swarajya-shard:IMAGE_TAG_PLACEHOLDER
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http-ws
+              containerPort: 3000
+              protocol: TCP
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: PORT
+              value: "3000"
+            - name: DRAIN_GRACE_MS
+              value: "15000"
+            - name: ALLOWED_ORIGINS
+              valueFrom:
+                configMapKeyRef:
+                  name: swarajya-runtime-config
+                  key: ALLOWED_ORIGINS
+            - name: VITE_CDN_ASSETS_BASE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: swarajya-runtime-config
+                  key: VITE_CDN_ASSETS_BASE_URL
+            - name: VITE_SUPABASE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: swarajya-runtime-config
+                  key: VITE_SUPABASE_URL
+            - name: VITE_FIREBASE_PROJECT_ID
+              valueFrom:
+                configMapKeyRef:
+                  name: swarajya-runtime-config
+                  key: VITE_FIREBASE_PROJECT_ID
+            - name: VITE_SENTRY_DSN
+              valueFrom:
+                configMapKeyRef:
+                  name: swarajya-runtime-config
+                  key: VITE_SENTRY_DSN
+            # Server-only secrets injected from ExternalSecret / Secret Manager
+            - name: SUPABASE_SERVICE_ROLE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: swarajya-secrets
+                  key: SUPABASE_SERVICE_ROLE_KEY
+            # MUST use PgBouncer Transaction Pooler on port 6543 (?pgbouncer=true)
+            - name: SUPABASE_POOLER_URL
+              valueFrom:
+                secretKeyRef:
+                  name: swarajya-secrets
+                  key: SUPABASE_POOLER_URL
+            - name: FIREBASE_CLIENT_EMAIL
+              valueFrom:
+                secretKeyRef:
+                  name: swarajya-secrets
+                  key: FIREBASE_CLIENT_EMAIL
+            - name: FIREBASE_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: swarajya-secrets
+                  key: FIREBASE_PRIVATE_KEY
+            - name: WEBHOOK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: swarajya-secrets
+                  key: WEBHOOK_SECRET
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "384Mi"
+            limits:
+              cpu: "1000m"
+              memory: "768Mi"
+          # Wait briefly so Ingress removes pod from endpoints before SIGTERM drain
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: http-ws
+            periodSeconds: 5
+            failureThreshold: 12
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http-ws
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 2
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http-ws
+            periodSeconds: 20
+            timeoutSeconds: 4
+            failureThreshold: 3
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: swarajya-runtime-config
+  namespace: swarajya-prod
+data:
+  ALLOWED_ORIGINS: "https://swarajya.example,https://www.swarajya.example"
+  VITE_CDN_ASSETS_BASE_URL: "https://cdn.swarajya.example"
+  VITE_SUPABASE_URL: "https://YOUR_PROJECT.supabase.co"
+  VITE_FIREBASE_PROJECT_ID: "YOUR_FIREBASE_PROJECT_ID"
+  VITE_SENTRY_DSN: ""
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: swarajya-ws-shard-svc
+  namespace: swarajya-prod
+  labels:
+    app: swarajya-ws-shard
+spec:
+  type: ClusterIP
+  selector:
+    app: swarajya-ws-shard
+  ports:
+    - name: http-ws
+      port: 80
+      targetPort: http-ws
+  sessionAffinity: ClientIP
+  sessionAffinityConfig:
+    clientIP:
+      timeoutSeconds: 1800
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: swarajya-ws-shard-pdb
+  namespace: swarajya-prod
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: swarajya-ws-shard
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: swarajya-ws-shard-hpa
+  namespace: swarajya-prod
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: swarajya-ws-shard
+  minReplicas: 4
+  maxReplicas: 40
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 20
+      policies:
+        - type: Percent
+          value: 100
+          periodSeconds: 30
+    scaleDown:
+      # Slow scale-down prevents evicting active siege squads mid-battle
+      stabilizationWindowSeconds: 300
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 60
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 60
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 75
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: swarajya-edge-ingress
+  namespace: swarajya-prod
+  annotations:
+    # Sticky fort-lobby routing for WebSocket shards + long idle timeouts
+    nginx.ingress.kubernetes.io/proxy-http-version: "1.1"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/upstream-hash-by: "$arg_room"
+    nginx.ingress.kubernetes.io/affinity: "cookie"
+    nginx.ingress.kubernetes.io/session-cookie-name: "SWARAJYA_SHARD"
+    nginx.ingress.kubernetes.io/session-cookie-samesite: "None"
+    nginx.ingress.kubernetes.io/session-cookie-secure: "true"
+    nginx.ingress.kubernetes.io/enable-cors: "true"
+    nginx.ingress.kubernetes.io/cors-allow-origin: "https://swarajya.example"
+    nginx.ingress.kubernetes.io/cors-allow-methods: "GET, POST, OPTIONS"
+    nginx.ingress.kubernetes.io/cors-allow-headers: "Authorization, Content-Type, X-Swarajya-Signature, X-Swarajya-Timestamp"
+    nginx.ingress.kubernetes.io/limit-rps: "40"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - play.swarajya.example
+        - ws.swarajya.example
+      secretName: swarajya-tls-cert
+  rules:
+    - host: play.swarajya.example
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: swarajya-ws-shard-svc
+                port:
+                  number: 80
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: swarajya-ws-shard-svc
+                port:
+                  number: 80
+    - host: ws.swarajya.example
+      http:
+        paths:
+          - path: /ws
+            pathType: Prefix
+            backend:
+              service:
+                name: swarajya-ws-shard-svc
+                port:
+                  number: 80

@@ -1,0 +1,55 @@
+name: Dependency Updates, Security Audit & Health Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Weekly Monday 03:00 UTC automated dependency & health sweep
+    - cron: '0 3 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Dependency vulnerability audit (non-destructive)
+        run: npm audit --audit-level=high || true
+
+      - name: TypeScript typecheck
+        run: npm run lint
+
+      - name: Run pure game, network, stealth & webhook unit tests
+        run: npx --yes tsx --test src/game/rules.test.ts src/game/campaignRules.test.ts src/game/swarajyaSystems.test.ts
+
+      - name: Build production Vite bundle
+        run: npm run build
+
+      - name: Smoke test /api/health endpoint
+        run: |
+          NODE_ENV=production npx tsx server.ts &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID || true" EXIT
+          for i in $(seq 1 15); do
+            if curl -fsS http://127.0.0.1:3000/api/health | grep -q '"status":"ok"'; then
+              echo "Health check passed."
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Health check failed."
+          exit 1

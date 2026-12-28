@@ -1,0 +1,6 @@
+{
+  "name": "Chhatrapati: The Swarajya Saga",
+  "description": "Phase 1 playable 3D historical action-adventure browser game inspired by Shivneri Fort and the Maratha Mavlas. A product of HackifyPro.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

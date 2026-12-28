@@ -1,0 +1,101 @@
+{
+  "product": "Swarajya: Rise of the Mavlas — A Product of HackifyPro",
+  "compression": {
+    "brotli": { "enabled": true, "quality": 6 },
+    "gzip": { "enabled": true, "level": 6 },
+    "mimeTypes": [
+      "text/html",
+      "text/css",
+      "application/javascript",
+      "application/json",
+      "application/wasm",
+      "model/gltf-binary",
+      "image/svg+xml"
+    ]
+  },
+  "corsPolicy": {
+    "allowedOrigins": ["https://play.swarajya.example", "https://swarajya.example"],
+    "allowedMethods": ["GET", "HEAD", "OPTIONS"],
+    "allowedHeaders": ["Origin", "Range", "Accept-Encoding"],
+    "exposeHeaders": ["Content-Length", "Content-Range", "ETag", "X-Swarajya-Asset-Hash"],
+    "maxAgeSeconds": 86400
+  },
+  "routes": [
+    {
+      "pattern": "/assets/*",
+      "description": "Content-hashed Vite/React JS/CSS chunks",
+      "headers": {
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "Access-Control-Allow-Origin": "https://play.swarajya.example",
+        "Cross-Origin-Resource-Policy": "cross-origin",
+        "Vary": "Accept-Encoding, Origin"
+      }
+    },
+    {
+      "pattern": "/forts/**/*.glb",
+      "description": "Draco/Meshopt compressed photogrammetry fort geometry",
+      "headers": {
+        "Content-Type": "model/gltf-binary",
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "Access-Control-Allow-Origin": "https://play.swarajya.example",
+        "Cross-Origin-Resource-Policy": "cross-origin",
+        "Accept-Ranges": "bytes",
+        "Vary": "Accept-Encoding, Origin"
+      }
+    },
+    {
+      "pattern": "/forts/**/*.ktx2",
+      "description": "GPU-compressed KTX2 (ETC1S/UASTC) WebGL/WebGPU textures",
+      "headers": {
+        "Content-Type": "image/ktx2",
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "Access-Control-Allow-Origin": "https://play.swarajya.example",
+        "Cross-Origin-Resource-Policy": "cross-origin",
+        "Vary": "Origin"
+      }
+    },
+    {
+      "pattern": "/forts/**/*.f32.bin",
+      "description": "Deterministic DEM Float32Array elevation tiles from scripts/bake-fort.mjs",
+      "headers": {
+        "Content-Type": "application/octet-stream",
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "Access-Control-Allow-Origin": "https://play.swarajya.example",
+        "Cross-Origin-Resource-Policy": "cross-origin",
+        "Vary": "Accept-Encoding, Origin"
+      }
+    },
+    {
+      "pattern": "/audio/voice-packs/**/*.ogg",
+      "description": "Versioned Marathi/Hindi commander voiceover packs",
+      "headers": {
+        "Content-Type": "audio/ogg",
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "Access-Control-Allow-Origin": "https://play.swarajya.example",
+        "Cross-Origin-Resource-Policy": "cross-origin",
+        "Accept-Ranges": "bytes",
+        "Vary": "Origin"
+      }
+    },
+    {
+      "pattern": "/manifests/*.json",
+      "description": "Hot-swappable fort & voiceover pack pointers (short TTL for instant rollback)",
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=30, stale-while-revalidate=60",
+        "Access-Control-Allow-Origin": "https://play.swarajya.example",
+        "Vary": "Origin"
+      }
+    },
+    {
+      "pattern": "/index.html",
+      "description": "SPA entry point — always revalidate so hashed asset upgrades roll out immediately",
+      "headers": {
+        "Cache-Control": "no-cache, max-age=0, must-revalidate",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "Permissions-Policy": "camera=(), microphone=(), geolocation=()"
+      }
+    }
+  ]
+}

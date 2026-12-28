@@ -1,0 +1,170 @@
+# ============================================================================
+# Swarajya: Rise of the Mavlas — A Product of HackifyPro
+# Prometheus / Alertmanager SLOs & Alert Rules
+#
+# Metric Exposure Honesty Note:
+#   - Currently exposed live by server/health.ts (`GET /api/health`):
+#       uptimeSec, memoryMb, probes.websocket.{activeRooms, connectedPeers,
+#       tickHz, totalIntelDrops}, probes.database.{supabaseConfigured,
+#       pgbouncerPoolerConfigured, pgbouncerTransactionPort6543}.
+#   - The Prometheus metric names below represent the production telemetry
+#     contract to scrape via blackbox_exporter + prom-client/OTel + CDN &
+#     Sentry metric bridges before enabling paging routes.
+# ============================================================================
+
+groups:
+  - name: swarajya_slo_availability_and_health
+    interval: 30s
+    rules:
+      - alert: SwarajyaHealthProbeDown
+        expr: probe_success{job="swarajya_api_health"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          team: sre
+          product: swarajya-hackifypro
+        annotations:
+          summary: "Swarajya /api/health probe is failing"
+          description: "Endpoint {{ $labels.instance }} failed health checks for >1m. Check pod status, SIGTERM drain state, and ingress routing."
+          runbook: "docs/liveops-runbook.md#5-rolling-update--graceful-websocket-drain-procedure"
+
+      - alert: SwarajyaPgBouncerWrongPort
+        expr: swarajya_health_pgbouncer_port_6543 == 0
+        for: 2m
+        labels:
+          severity: critical
+          team: platform-db
+          product: swarajya-hackifypro
+        annotations:
+          summary: "PgBouncer transaction pooler port 6543 misconfigured"
+          description: "SUPABASE_POOLER_URL on {{ $labels.instance }} is not targeting transaction pooler port 6543."
+          runbook: "docs/liveops-runbook.md#6-database--auth-failover-drill-supabase-pgbouncer---firebase"
+
+      - alert: SwarajyaHttp5xxErrorSpike
+        expr: |
+          (
+            sum(rate(http_requests_total{app="swarajya-ws-shard",status=~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(http_requests_total{app="swarajya-ws-shard"}[5m])), 1)
+          ) > 0.01
+        for: 5m
+        labels:
+          severity: critical
+          team: sre
+          product: swarajya-hackifypro
+        annotations:
+          summary: "HTTP 5xx error rate above 1% SLO budget"
+          description: "5xx rate is {{ $value | humanizePercentage }} over the last 5m. Consider rolling back the latest shard image."
+          runbook: "docs/liveops-runbook.md#7-security--secret-rotation-checklist"
+
+  - name: swarajya_realtime_websocket_slos
+    interval: 15s
+    rules:
+      - alert: SwarajyaWsTickLatencyHigh
+        expr: histogram_quantile(0.95, sum(rate(swarajya_ws_tick_duration_ms_bucket[5m])) by (le, region)) > 35
+        for: 3m
+        labels:
+          severity: warning
+          team: multiplayer
+          product: swarajya-hackifypro
+        annotations:
+          summary: "20Hz WebSocket tick latency P95 > 35ms (budget is 50ms)"
+          description: "Shard loop in {{ $labels.region }} is taking {{ $value }}ms P95 per tick. Scale up swarajya-ws-shard HPA or lower max room peers."
+
+      - alert: SwarajyaWsTickOverrunCritical
+        expr: histogram_quantile(0.99, sum(rate(swarajya_ws_tick_duration_ms_bucket[5m])) by (le, region)) > 50
+        for: 2m
+        labels:
+          severity: critical
+          team: multiplayer
+          product: swarajya-hackifypro
+        annotations:
+          summary: "20Hz WebSocket tick overrun (P99 > 50ms)"
+          description: "Players in {{ $labels.region }} are experiencing rubber-banding from missed ticks."
+
+      - alert: SwarajyaAoiSnapshotBandwidthSpike
+        expr: sum by (region) (rate(swarajya_ws_aoi_snapshot_bytes_total[5m])) > 52428800
+        for: 5m
+        labels:
+          severity: warning
+          team: multiplayer
+          product: swarajya-hackifypro
+        annotations:
+          summary: "AOI snapshot egress exceeding 50 MB/s per region"
+          description: "Check AOI_RADIUS_METERS (95m) and crowded fort-siege lobbies causing fan-out spikes."
+
+      - alert: SwarajyaShardMemoryHigh
+        expr: (container_memory_working_set_bytes{container="swarajya-shard"} / container_spec_memory_limit_bytes{container="swarajya-shard"}) > 0.85
+        for: 5m
+        labels:
+          severity: warning
+          team: sre
+          product: swarajya-hackifypro
+        annotations:
+          summary: "WebSocket shard memory usage above 85%"
+          description: "Pod {{ $labels.pod }} is approaching its 768Mi limit. Inspect room cleanup and intelSeenIds cardinality."
+
+  - name: swarajya_client_cdn_and_security_slos
+    interval: 1m
+    rules:
+      - alert: SwarajyaClientFrameTimeP95Degraded
+        expr: histogram_quantile(0.95, sum(rate(client_frame_time_ms_bucket[10m])) by (le, fort_id, quality_preset)) > 33.3
+        for: 10m
+        labels:
+          severity: warning
+          team: client-graphics
+          product: swarajya-hackifypro
+        annotations:
+          summary: "Client P95 frame time > 33.3ms (<30 FPS) on {{ $labels.fort_id }}"
+          description: "Graphics preset {{ $labels.quality_preset }} regressed. If linked to shader_webgpu_grass, disable the feature flag immediately."
+          runbook: "docs/liveops-runbook.md#4-seasonal-fort-siege-events--experimental-webgpu-shaders"
+
+      - alert: SwarajyaCdnCacheHitRatioLow
+        expr: |
+          (
+            sum(rate(cdn_requests_total{zone="swarajya-assets",cache_status="HIT"}[10m]))
+            /
+            clamp_min(sum(rate(cdn_requests_total{zone="swarajya-assets"}[10m])), 1)
+          ) < 0.92
+        for: 10m
+        labels:
+          severity: warning
+          team: edge-infra
+          product: swarajya-hackifypro
+        annotations:
+          summary: "Edge CDN cache hit ratio dropped below 92% SLO"
+          description: "Check deploy/cdn-edge-headers.json immutable cache headers and verify fort/voice manifests aren't busting versioned hashes."
+
+      - alert: SwarajyaSentryCrashFreeBelowSlo
+        expr: sentry_crash_free_sessions_ratio{project="swarajya-web"} < 0.995
+        for: 10m
+        labels:
+          severity: critical
+          team: client-graphics
+          product: swarajya-hackifypro
+        annotations:
+          summary: "Sentry crash-free session rate below 99.5% SLO"
+          description: "Current ratio is {{ $value | humanizePercentage }}. Halt active fort/voice flag rollouts and inspect top WebGL/JS crash fingerprints."
+
+      - alert: SwarajyaPgBouncerPoolExhaustion
+        expr: (pgbouncer_pools_cl_waiting > 5) or ((pgbouncer_pools_sv_active / clamp_min(pgbouncer_pools_sv_total, 1)) > 0.90)
+        for: 2m
+        labels:
+          severity: critical
+          team: platform-db
+          product: swarajya-hackifypro
+        annotations:
+          summary: "PgBouncer port 6543 pool nearing exhaustion"
+          description: "Waiting clients: {{ $value }}. Evaluate Supabase-to-Firebase failover drill if sustained >5m."
+          runbook: "docs/liveops-runbook.md#6-database--auth-failover-drill-supabase-pgbouncer---firebase"
+
+      - alert: SwarajyaWebhookHmacRejectionSpike
+        expr: sum(rate(swarajya_webhook_rejected_total{reason=~"bad_signature|stale_timestamp|replay"}[5m])) > 10
+        for: 5m
+        labels:
+          severity: warning
+          team: security
+          product: swarajya-hackifypro
+        annotations:
+          summary: "Spike in rejected HMAC-SHA256 webhooks ({{ $labels.reason }})"
+          description: "Verify sender clock drift, WEBHOOK_SECRET rotation state, or potential replay attack traffic."

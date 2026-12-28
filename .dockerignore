@@ -1,0 +1,16 @@
+.git
+.github
+.playwright-cli
+.aistudio
+node_modules
+dist
+docs
+monitoring
+deploy
+baked-forts
+*.log
+.env
+.env.*
+!.env.example
+**/*.test.ts
+**/*.test.mjs

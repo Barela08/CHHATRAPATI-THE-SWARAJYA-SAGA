@@ -1,0 +1,91 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Cinzel', 'Noto Sans Devanagari', Georgia, serif;
+    --font-sans: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    --font-deva: 'Noto Sans Devanagari', 'Plus Jakarta Sans', sans-serif;
+
+    --surface-base: rgba(244, 237, 225, 0.94);
+    --surface-elevated: rgba(235, 225, 207, 0.96);
+    --surface-border: rgba(120, 88, 42, 0.35);
+    --text-primary: #201a15;
+    --text-muted: #5a4c3d;
+    --accent-primary: #0b8a42;
+    --accent-secondary: #007d88;
+    --accent-saffron: #c95012;
+    --accent-brass: #9e7322;
+  }
+
+  .dark {
+    /* Deep Matte Black UI with Electric Green & Cyan Tactical Accents */
+    --surface-base: rgba(10, 10, 10, 0.92);
+    --surface-elevated: rgba(18, 18, 20, 0.96);
+    --surface-border: rgba(57, 232, 121, 0.28);
+    --text-primary: #f4f7f5;
+    --text-muted: #98a8a0;
+    --accent-primary: #39e879;
+    --accent-secondary: #00c8d7;
+    --accent-saffron: #df631b;
+    --accent-brass: #c89b3c;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: var(--font-sans);
+    background-color: #0a0a0a;
+    touch-action: manipulation;
+    overscroll-behavior: none;
+  }
+
+  /* Crisp accessible focus rings */
+  button:focus-visible,
+  select:focus-visible,
+  input:focus-visible {
+    outline: 2px solid #39e879;
+    outline-offset: 2px;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-deva {
+  font-family: var(--font-deva);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-panel {
+  background: var(--surface-base);
+  border: 1px solid var(--surface-border);
+  color: var(--text-primary);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.hud-shadow-text {
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9), 0 0 12px rgba(0, 0, 0, 0.5);
+}
+
+/* Reduced motion support */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
