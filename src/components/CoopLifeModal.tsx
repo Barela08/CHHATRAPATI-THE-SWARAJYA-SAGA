@@ -6,6 +6,7 @@ import {
 } from '../game/coopSystems';
 import { SocketClient, type SocketStatus } from '../net/SocketClient';
 import { getAuthHeaders, type AuthSession } from '../services/auth';
+import { ExpansionPanel } from './ExpansionPanel';
 
 interface BuildingView {
   buildingId: string;
@@ -96,7 +97,7 @@ export function CoopLifeModal({
   onHorseMountChange,
   onBuildingsSync,
 }: CoopLifeModalProps) {
-  const [tab, setTab] = useState<'build' | 'life' | 'medical' | 'coop'>('build');
+  const [tab, setTab] = useState<'build' | 'life' | 'medical' | 'coop' | 'siege'>('build');
   const [catFilter, setCatFilter] = useState<'all' | BuildingCategory>('all');
   const [player, setPlayer] = useState<PlayerLifeView | null>(null);
   const [worlds, setWorlds] = useState<WorldView[]>([]);
@@ -241,12 +242,13 @@ export function CoopLifeModal({
         </div>
 
         {/* Navigation Tabs */}
-        <div className="grid grid-cols-4 border-b border-[#c89b3c]/30 bg-[#231b14] text-xs font-bold">
+        <div className="grid grid-cols-5 border-b border-[#c89b3c]/30 bg-[#231b14] text-[11px] font-bold">
           {([
             ['build', 'Free Building'],
-            ['life', 'Life, Market & Horse'],
-            ['medical', 'Hospital / Vaidya'],
-            ['coop', 'Co-op Squad & World'],
+            ['life', 'Life & Horse'],
+            ['medical', 'Vaidya Hospital'],
+            ['coop', 'Co-op Squad'],
+            ['siege', 'Siege, Loot & Audio'],
           ] as const).map(([key, label]) => (
             <button
               key={key}
@@ -667,6 +669,10 @@ export function CoopLifeModal({
                 </div>
               )}
             </div>
+          )}
+
+          {tab === 'siege' && (
+            <ExpansionPanel authSession={authSession} onStatus={setStatusMsg} />
           )}
         </div>
       </div>

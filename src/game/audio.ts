@@ -13,6 +13,10 @@ export class GameAudio {
   private ambienceGain: GainNode | null = null;
   private windNode: AudioBufferSourceNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
+  private envFilter: BiquadFilterNode | null = null;
+  private echoGain: GainNode | null = null;
+  private activeEnv: 'outdoor' | 'fort_interior' | 'valley' | 'forest' | 'battlefield' = 'outdoor';
+  private activeMood: 'exploration' | 'danger' | 'battle' | 'victory' = 'exploration';
   private drumTimerId: number | null = null;
   private active = false;
   private paused = false;
@@ -48,10 +52,26 @@ export class GameAudio {
         this.masterGain = this.ctx.createGain();
         this.sfxGain = this.ctx.createGain();
         this.ambienceGain = this.ctx.createGain();
-        this.sfxGain.connect(this.masterGain);
+
+        this.envFilter = this.ctx.createBiquadFilter();
+        this.envFilter.type = 'lowpass';
+        this.envFilter.frequency.value = 3000;
+
+        const echoDelay = this.ctx.createDelay(1.0);
+        echoDelay.delayTime.value = 0.28;
+        this.echoGain = this.ctx.createGain();
+        this.echoGain.gain.value = 0.14;
+
+        this.sfxGain.connect(this.envFilter);
+        this.envFilter.connect(this.masterGain);
+        this.envFilter.connect(echoDelay);
+        echoDelay.connect(this.echoGain);
+        this.echoGain.connect(this.masterGain);
+
         this.ambienceGain.connect(this.masterGain);
         this.masterGain.connect(this.ctx.destination);
         this.noiseBuffer = this.createNoiseBuffer(2.5);
+        this.setEnvironment(this.activeEnv);
         this.startWindLoop();
         this.applySettings(this.settings);
       } catch {
@@ -121,18 +141,30 @@ export class GameAudio {
   private startDrumLoop(): void {
     if (this.drumTimerId !== null || typeof window === 'undefined') return;
     let beat = 0;
+    const intervalMs =
+      this.activeMood === 'battle'
+        ? 290
+        : this.activeMood === 'danger'
+          ? 360
+          : this.activeMood === 'victory'
+            ? 340
+            : 480;
+    const strengthScale =
+      this.activeMood === 'battle' ? 0.36 : this.activeMood === 'danger' ? 0.28 : 0.22;
+    const pattern =
+      this.activeMood === 'battle'
+        ? [1.0, 0.5, 0.75, 0.9, 0.4, 0.8, 1.0, 0.65]
+        : [1.0, 0, 0.45, 0.72, 0, 0.4, 0.85, 0.3];
     const tick = () => {
       if (!this.active || this.paused) return;
-      // Subtle heroic Maratha dhol/nagara pulse
-      const pattern = [1.0, 0, 0.45, 0.72, 0, 0.4, 0.85, 0.3];
       const strength = pattern[beat % pattern.length];
       if (strength > 0) {
-        this.playWarDrum(strength * 0.28, beat % 4 === 0 ? 78 : 108);
+        this.playWarDrum(strength * strengthScale, beat % 4 === 0 ? 78 : 108);
       }
       beat++;
     };
     tick();
-    this.drumTimerId = window.setInterval(tick, 420);
+    this.drumTimerId = window.setInterval(tick, intervalMs);
   }
 
   private stopDrumLoop(): void {
@@ -298,6 +330,256 @@ export class GameAudio {
       g.connect(this.sfxGain);
       osc.start(t);
       osc.stop(t + 0.7);
+    });
+  }
+
+  public setEnvironment(env: 'outdoor' | 'fort_interior' | 'valley' | 'forest' | 'battlefield'): void {
+    this.activeEnv = env;
+    if (!this.ctx || !this.envFilter || !this.echoGain) return;
+    const now = this.ctx.currentTime;
+    const cfg =
+      env === 'fort_interior'
+        ? { freq: 1850, echo: 0.28 }
+        : env === 'valley'
+          ? { freq: 2600, echo: 0.34 }
+          : env === 'forest'
+            ? { freq: 1450, echo: 0.08 }
+            : env === 'battlefield'
+              ? { freq: 3400, echo: 0.22 }
+              : { freq: 3000, echo: 0.14 };
+    this.envFilter.frequency.setTargetAtTime(cfg.freq, now, 0.25);
+    this.echoGain.gain.setTargetAtTime(cfg.echo, now, 0.25);
+  }
+
+  public setMood(mood: 'exploration' | 'danger' | 'battle' | 'victory'): void {
+    this.activeMood = mood;
+    if (this.active && !this.paused) {
+      this.stopDrumLoop();
+      this.startDrumLoop();
+    }
+  }
+
+  public updateListener(x: number, y: number, z: number, forwardX: number, forwardZ: number): void {
+    if (!this.ctx) return;
+    const l = this.ctx.listener;
+    if (l.positionX) {
+      l.positionX.value = x;
+      l.positionY.value = y;
+      l.positionZ.value = z;
+      l.forwardX.value = forwardX;
+      l.forwardY.value = 0;
+      l.forwardZ.value = forwardZ;
+    }
+  }
+
+  private createSpatialTarget(worldPos?: { x: number; y: number; z: number }): AudioNode | null {
+    if (!this.ctx || !this.sfxGain) return null;
+    if (!worldPos || typeof this.ctx.createPanner !== 'function') return this.sfxGain;
+    try {
+      const p = this.ctx.createPanner();
+      p.panningModel = 'HRTF';
+      p.distanceModel = 'inverse';
+      p.refDistance = 6;
+      p.maxDistance = 120;
+      p.rolloffFactor = 1.0;
+      if (p.positionX) {
+        p.positionX.value = worldPos.x;
+        p.positionY.value = worldPos.y;
+        p.positionZ.value = worldPos.z;
+      }
+      p.connect(this.sfxGain);
+      return p;
+    } catch {
+      return this.sfxGain;
+    }
+  }
+
+  public playTutariBlast(worldPos?: { x: number; y: number; z: number }): void {
+    const out = this.createSpatialTarget(worldPos);
+    if (!this.ctx || !out || this.settings.muted) return;
+    const now = this.ctx.currentTime;
+    const notes = [293.66, 392.0, 440.0, 587.33];
+    notes.forEach((f, i) => {
+      if (!this.ctx) return;
+      const t = now + i * 0.14;
+      const osc = this.ctx.createOscillator();
+      const lp = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f * 0.96, t);
+      osc.frequency.linearRampToValueAtTime(f, t + 0.06);
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1400, t);
+      lp.frequency.exponentialRampToValueAtTime(680, t + 0.45);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.24, t + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.48);
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(out);
+      osc.start(t);
+      osc.stop(t + 0.5);
+    });
+  }
+
+  public playConchShell(worldPos?: { x: number; y: number; z: number }): void {
+    const out = this.createSpatialTarget(worldPos);
+    if (!this.ctx || !out || this.settings.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const bp = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(178, now);
+    osc.frequency.linearRampToValueAtTime(196, now + 0.6);
+    osc.frequency.exponentialRampToValueAtTime(184, now + 1.9);
+    bp.type = 'bandpass';
+    bp.frequency.value = 390;
+    bp.Q.value = 2.6;
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.32, now + 0.25);
+    g.gain.setValueAtTime(0.28, now + 1.35);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 2.0);
+    osc.connect(bp);
+    bp.connect(g);
+    g.connect(out);
+    osc.start(now);
+    osc.stop(now + 2.05);
+  }
+
+  public playCannonFire(worldPos?: { x: number; y: number; z: number }): void {
+    const out = this.createSpatialTarget(worldPos);
+    if (!this.ctx || !out || !this.noiseBuffer || this.settings.muted) return;
+    const now = this.ctx.currentTime;
+    // Sub-bass cannon thump
+    const sub = this.ctx.createOscillator();
+    const sg = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(135, now);
+    sub.frequency.exponentialRampToValueAtTime(28, now + 0.55);
+    sg.gain.setValueAtTime(0.55, now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.62);
+    sub.connect(sg);
+    sg.connect(out);
+    sub.start(now);
+    sub.stop(now + 0.65);
+
+    // Gunpowder blast & valley echo tail
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.noiseBuffer;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(980, now);
+    lp.frequency.exponentialRampToValueAtTime(180, now + 1.15);
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.45, now);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + 1.25);
+    noise.connect(lp);
+    lp.connect(ng);
+    ng.connect(out);
+    noise.start(now);
+    noise.stop(now + 1.3);
+  }
+
+  public playMusketShot(worldPos?: { x: number; y: number; z: number }): void {
+    const out = this.createSpatialTarget(worldPos);
+    if (!this.ctx || !out || !this.noiseBuffer || this.settings.muted) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'bandpass';
+    hp.frequency.setValueAtTime(1900, now);
+    hp.frequency.exponentialRampToValueAtTime(380, now + 0.25);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.36, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    src.connect(hp);
+    hp.connect(g);
+    g.connect(out);
+    src.start(now);
+    src.stop(now + 0.3);
+  }
+
+  public playBowRelease(worldPos?: { x: number; y: number; z: number }): void {
+    const out = this.createSpatialTarget(worldPos);
+    if (!this.ctx || !out || this.settings.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(210, now);
+    osc.frequency.exponentialRampToValueAtTime(92, now + 0.14);
+    g.gain.setValueAtTime(0.18, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    osc.connect(g);
+    g.connect(out);
+    osc.start(now);
+    osc.stop(now + 0.18);
+  }
+
+  public playHorseHoof(isGallop = false, worldPos?: { x: number; y: number; z: number }): void {
+    const out = this.createSpatialTarget(worldPos);
+    if (!this.ctx || !out || !this.noiseBuffer || this.settings.muted) return;
+    const now = this.ctx.currentTime;
+    const hits = isGallop ? [0, 0.1, 0.22] : [0, 0.18];
+    hits.forEach((offset) => {
+      if (!this.ctx || !this.noiseBuffer) return;
+      const t = now + offset;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = this.pitchJitter(520);
+      bp.Q.value = 3.0;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(isGallop ? 0.15 : 0.1, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(out);
+      src.start(t);
+      src.stop(t + 0.07);
+    });
+  }
+
+  public playDebrisCrash(worldPos?: { x: number; y: number; z: number }): void {
+    const out = this.createSpatialTarget(worldPos);
+    if (!this.ctx || !out || !this.noiseBuffer || this.settings.muted) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1400, now);
+    lp.frequency.exponentialRampToValueAtTime(220, now + 0.55);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.38, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.62);
+    src.connect(lp);
+    lp.connect(g);
+    g.connect(out);
+    src.start(now);
+    src.stop(now + 0.65);
+  }
+
+  public playLootChime(rare = false): void {
+    if (!this.ctx || !this.sfxGain || this.settings.muted) return;
+    const now = this.ctx.currentTime;
+    const notes = rare ? [523.25, 659.25, 783.99, 1046.5] : [587.33, 880.0];
+    notes.forEach((f, idx) => {
+      if (!this.ctx || !this.sfxGain) return;
+      const t = now + idx * 0.08;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.18, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + 0.38);
     });
   }
 

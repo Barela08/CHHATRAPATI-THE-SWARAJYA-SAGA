@@ -21,6 +21,7 @@ import { createRateLimitMiddleware, SlidingWindowRateLimiter } from './server/ra
 import { SwarajyaRoomLoop } from './server/roomLoop';
 import { WorldPersistenceStore, type PersistentArmyUnits } from './server/supabaseStore';
 import { CoopWorldAuthority } from './server/coopWorld';
+import { ExpansionAuthority } from './server/expansionAuthority';
 import { createWebhookVerifyHandler, verifyWebhookRequest } from './server/webhooks';
 
 const PORT = Number(process.env.PORT || 3080);
@@ -557,6 +558,71 @@ export async function createAppServer(options?: { snapshotPath?: string; forceMe
       playerId: req.actor!.uid,
     });
     res.json({ ok: true, territoryController: ctrl, ...alert });
+  });
+
+  const expansionAuth = new ExpansionAuthority({
+    snapshotPath: options?.forceMemoryStore
+      ? null
+      : options?.snapshotPath
+        ? path.join(path.dirname(options.snapshotPath), 'expansion.snapshot.json')
+        : undefined,
+  });
+
+  app.get('/api/coop/expansion/state', requireWarActor(false), (req: AuthenticatedRequest, res: Response) => {
+    const fortId = String(req.query.fortId || 'sinhagad');
+    res.json({
+      ok: true,
+      ...expansionAuth.getState(fortId, req.actor!.uid, req.actor!.displayName),
+    });
+  });
+
+  app.post('/api/coop/siege/cannon', createRateLimitMiddleware(economyLimiter, 'siege_cannon'), requireWarActor(false), (req: AuthenticatedRequest, res: Response) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const weaponKind = body.weaponKind === 'battering_ram' || body.weaponKind === 'matchlock' ? body.weaponKind : 'cannon';
+    const result = expansionAuth.fireCannonAtStructure({
+      structureId: String(body.structureId || ''),
+      weaponKind,
+    });
+    if (result.ok && result.structure) {
+      roomLoop.broadcastWorldEvent({
+        eventKind: 'siege',
+        fortId: result.structure.fortId,
+        title: `${weaponKind.toUpperCase()} hit ${result.structure.label}`,
+        description: result.message,
+      });
+    }
+    res.status(result.ok ? 200 : 400).json(result);
+  });
+
+  app.post('/api/coop/siege/repair', requireWarActor(false), (req: AuthenticatedRequest, res: Response) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = expansionAuth.repairStructure({ structureId: String(body.structureId || '') });
+    res.status(result.ok ? 200 : 400).json(result);
+  });
+
+  app.post('/api/coop/loot/claim', requireWarActor(false), (req: AuthenticatedRequest, res: Response) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const participants = Array.isArray(body.participantIds) && body.participantIds.length > 0
+      ? body.participantIds.map(String)
+      : [req.actor!.uid];
+    const result = expansionAuth.claimMilitaryLoot({
+      claimKey: String(body.claimKey || `loot_${Date.now()}`),
+      fortId: String(body.fortId || 'sinhagad'),
+      sourceKind: String(body.sourceKind || 'military_spoil'),
+      participantIds: participants,
+    });
+    res.status(result.ok ? 200 : 400).json(result);
+  });
+
+  app.post('/api/coop/warehouse/transfer', requireWarActor(false), (req: AuthenticatedRequest, res: Response) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = expansionAuth.transferWarehouseItem({
+      fromStorageId: String(body.fromStorageId || ''),
+      toStorageId: String(body.toStorageId || ''),
+      itemKey: String(body.itemKey || ''),
+      qty: Number(body.qty || 1),
+    });
+    res.status(result.ok ? 200 : 400).json(result);
   });
 
   if (getIsProduction()) {
