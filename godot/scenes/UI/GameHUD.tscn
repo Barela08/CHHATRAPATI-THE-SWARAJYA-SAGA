@@ -1,0 +1,30 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/GameHUD.gd" id="1_hud"]
+
+[node name="GameHUD" type="CanvasLayer"]
+script = ExtResource("1_hud")
+
+[node name="TopBar" type="PanelContainer" parent="."]
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 40.0
+
+[node name="StatusLabel" type="Label" parent="TopBar"]
+layout_mode = 2
+text = "Mavla Sardar | HP: 100 | Stam: 100 | Food: 90 | Water: 88 | ₹480 | [H] Horse [B] Build [T] Tutari [M] Map"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BottomNotice" type="PanelContainer" parent="."]
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -36.0
+
+[node name="NoticeLabel" type="Label" parent="BottomNotice"]
+layout_mode = 2
+text = "CHHATRAPATI: THE SWARAJYA SAGA — CO-OP | FREE BUILDING | VAIDYA RECOVERY"
+horizontal_alignment = 1
+vertical_alignment = 1

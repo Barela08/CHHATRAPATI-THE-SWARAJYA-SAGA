@@ -1,0 +1,100 @@
+[gd_scene load_steps=16 format=3]
+
+[ext_resource type="Script" path="res://scripts/terrain/SahyadriTerrainGenerator.gd" id="1_terr"]
+[ext_resource type="Script" path="res://scripts/terrain/DynamicFlag3D.gd" id="2_flag"]
+[ext_resource type="Script" path="res://scripts/player/MavlaPlayerController.gd" id="3_plr"]
+[ext_resource type="Script" path="res://scripts/player/DeccaniHorseController.gd" id="4_hrs"]
+[ext_resource type="Script" path="res://scripts/world/FreeBuildingSystem.gd" id="5_bld"]
+[ext_resource type="Script" path="res://scripts/world/LivingWorldManager.gd" id="6_lwm"]
+[ext_resource type="Script" path="res://scripts/world/TerritorySuspicionAI.gd" id="7_tai"]
+[ext_resource type="Script" path="res://scripts/gameplay/SiegeSystem.gd" id="8_sg"]
+[ext_resource type="Script" path="res://scripts/gameplay/MedicalRecoverySystem.gd" id="9_med"]
+[ext_resource type="Script" path="res://scripts/gameplay/LootAndWarehouseSystem.gd" id="10_lut"]
+[ext_resource type="Script" path="res://scripts/gameplay/HistoricalAudioEngine.gd" id="11_aud"]
+[ext_resource type="PackedScene" path="res://scenes/UI/GameHUD.tscn" id="12_hud"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_plr"]
+radius = 0.4
+height = 1.8
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_plr"]
+radius = 0.36
+height = 1.75
+
+[sub_resource type="Environment" id="Environment_swarajya"]
+background_mode = 1
+background_color = Color(0.28, 0.34, 0.38, 1)
+ambient_light_color = Color(0.85, 0.78, 0.68, 1)
+ambient_light_energy = 0.65
+fog_enabled = true
+fog_light_color = Color(0.62, 0.60, 0.56, 1)
+fog_density = 0.008
+
+[node name="Main" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_swarajya")
+
+[node name="SunLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.353, 0.353, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 28, 0)
+light_energy = 1.4
+shadow_enabled = true
+
+[node name="SahyadriTerrain" type="Node3D" parent="."]
+script = ExtResource("1_terr")
+
+[node name="SinhagadFlag" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, -4)
+script = ExtResource("2_flag")
+fort_id = "sinhagad"
+initial_faction = "mughal"
+
+[node name="MavlaPlayer" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.0, 12)
+script = ExtResource("3_plr")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="MavlaPlayer"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("CapsuleShape3D_plr")
+
+[node name="MavlaVisual" type="MeshInstance3D" parent="MavlaPlayer"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+mesh = SubResource("CapsuleMesh_plr")
+
+[node name="CameraPivot" type="Node3D" parent="MavlaPlayer"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 0)
+
+[node name="Camera3D" type="Camera3D" parent="MavlaPlayer/CameraPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 5.2)
+current = true
+
+[node name="DeccaniHorse" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0, 10)
+script = ExtResource("4_hrs")
+
+[node name="FreeBuildingSystem" type="Node3D" parent="." node_paths=PackedStringArray("player_ref")]
+script = ExtResource("5_bld")
+player_ref = NodePath("../MavlaPlayer")
+
+[node name="LivingWorldManager" type="Node" parent="." node_paths=PackedStringArray("sun_light", "terrain_ref")]
+script = ExtResource("6_lwm")
+sun_light = NodePath("../SunLight")
+terrain_ref = NodePath("../SahyadriTerrain")
+
+[node name="TerritorySuspicionAI" type="Node" parent="."]
+script = ExtResource("7_tai")
+
+[node name="SiegeSystem" type="Node" parent="." node_paths=PackedStringArray("audio_engine")]
+script = ExtResource("8_sg")
+audio_engine = NodePath("../HistoricalAudioEngine")
+
+[node name="MedicalRecoverySystem" type="Node" parent="."]
+script = ExtResource("9_med")
+
+[node name="LootAndWarehouseSystem" type="Node" parent="."]
+script = ExtResource("10_lut")
+
+[node name="HistoricalAudioEngine" type="Node" parent="."]
+script = ExtResource("11_aud")
+
+[node name="GameHUD" parent="." instance=ExtResource("12_hud")]
