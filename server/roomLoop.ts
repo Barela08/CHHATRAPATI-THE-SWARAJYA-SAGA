@@ -221,6 +221,32 @@ export class SwarajyaRoomLoop {
     });
   }
 
+  public broadcastBuildingChanged(action: string, building: Record<string, unknown>): void {
+    this.broadcastAllRooms({
+      type: 'building_changed',
+      action,
+      building,
+      broadcastAtIso: new Date().toISOString(),
+    });
+  }
+
+  public broadcastPlayerLifeChanged(action: string, player: Record<string, unknown>): void {
+    this.broadcastAllRooms({
+      type: 'player_life_changed',
+      action,
+      player,
+      broadcastAtIso: new Date().toISOString(),
+    });
+  }
+
+  public broadcastPartyChanged(party: Record<string, unknown>): void {
+    this.broadcastAllRooms({
+      type: 'party_changed',
+      party,
+      broadcastAtIso: new Date().toISOString(),
+    });
+  }
+
   private broadcastAllRooms(message: Record<string, unknown>): void {
     for (const room of this.rooms.values()) {
       for (const peer of room.values()) {

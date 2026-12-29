@@ -4,8 +4,10 @@ import {
   Engine,
   FreeCamera,
   HemisphericLight,
+  MeshBuilder,
   Scene,
   ShadowGenerator,
+  StandardMaterial,
   Vector3,
 } from '@babylonjs/core';
 import type {
@@ -1420,6 +1422,52 @@ export class SwarajyaGameEngine {
       .catch(() => {
         // Offline single-player fallback keeps initial flag safely rendered
       });
+
+    fetch('/api/coop/state')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { buildings?: Array<{ buildingId: string; x: number; z: number; rotationYaw: number; structureType: string; buildProgress: number }> } | null) => {
+        if (this.disposed || !data?.buildings) return;
+        this.syncCoopBuildings(data.buildings);
+      })
+      .catch(() => {});
+  }
+
+  public syncCoopBuildings(
+    list: Array<{ buildingId: string; x: number; z: number; rotationYaw: number; structureType: string; buildProgress: number }>
+  ): void {
+    if (this.disposed) return;
+    const prefix = 'coop_bld_';
+    for (const mesh of [...this.scene.meshes]) {
+      if (mesh.name.startsWith(prefix)) {
+        mesh.dispose();
+      }
+    }
+    for (const b of list) {
+      const groundY = getTerrainHeight(b.x, b.z);
+      const scaleY = Math.max(0.25, Math.min(1, b.buildProgress / 100));
+      const box = MeshBuilder.CreateBox(
+        `${prefix}${b.buildingId}`,
+        { width: 3.2, height: 2.8 * scaleY, depth: 2.8 },
+        this.scene
+      );
+      box.position.set(b.x, groundY + (2.8 * scaleY) / 2, b.z);
+      box.rotation.y = b.rotationYaw || 0;
+      const mat = new StandardMaterial(`${prefix}mat_${b.buildingId}`, this.scene);
+      mat.diffuseColor =
+        b.structureType.includes('vaidya')
+          ? new Color3(0.18, 0.48, 0.34)
+          : b.structureType.includes('camp')
+            ? new Color3(0.78, 0.44, 0.16)
+            : b.structureType.includes('well')
+              ? new Color3(0.42, 0.46, 0.48)
+              : new Color3(0.62, 0.5, 0.36);
+      box.material = mat;
+    }
+  }
+
+  public setHorseMounted(mounted: boolean): void {
+    if (this.disposed) return;
+    this.playerRig.root.scaling.y = mounted ? 1.24 : 1.0;
   }
 
   private connectWorldFlagSocket(): void {
@@ -1431,6 +1479,15 @@ export class SwarajyaGameEngine {
           if (ev.fortId === 'shivneri') {
             this.flagSystem.setFaction('shivneri_east_burj', ev.newController, true);
           }
+        },
+        onBuildingChanged: () => {
+          if (this.disposed) return;
+          fetch('/api/coop/state')
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d: { buildings?: Array<{ buildingId: string; x: number; z: number; rotationYaw: number; structureType: string; buildProgress: number }> } | null) => {
+              if (!this.disposed && d?.buildings) this.syncCoopBuildings(d.buildings);
+            })
+            .catch(() => {});
         },
       });
       socket.connect({

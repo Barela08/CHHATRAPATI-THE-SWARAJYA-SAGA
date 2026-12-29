@@ -7,6 +7,7 @@ interface TitleScreenProps {
   onStart: () => void;
   onOpenWarRoom: () => void;
   onOpenEmpireMap?: () => void;
+  onOpenCoopLife?: () => void;
   onOpenAuth?: () => void;
   authLabel?: string | null;
   onOpenSettings: () => void;
@@ -20,6 +21,7 @@ export function TitleScreen({
   onStart,
   onOpenWarRoom,
   onOpenEmpireMap,
+  onOpenCoopLife,
   onOpenAuth,
   authLabel,
   onOpenSettings,
@@ -134,6 +136,16 @@ export function TitleScreen({
               className="rounded border border-[#e67e22]/80 bg-[#2a1a0e]/90 px-5 py-3 text-sm font-semibold text-[#f7c85c] transition-colors hover:border-[#f7c85c] hover:bg-[#3a2412] whitespace-nowrap shrink-0"
             >
               Empire Map
+            </button>
+          )}
+
+          {onOpenCoopLife && (
+            <button
+              type="button"
+              onClick={onOpenCoopLife}
+              className="rounded border border-[#39E879]/65 bg-[#12241a]/90 px-5 py-3 text-sm font-semibold text-[#39E879] transition-colors hover:border-[#39E879] hover:bg-[#193324] whitespace-nowrap shrink-0"
+            >
+              Co-op & Build
             </button>
           )}
 

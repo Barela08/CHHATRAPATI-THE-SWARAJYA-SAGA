@@ -45,6 +45,9 @@ const EmpireMapModal = lazy(() =>
 const AuthModal = lazy(() =>
   import('./components/AuthModal').then((m) => ({ default: m.AuthModal }))
 );
+const CoopLifeModal = lazy(() =>
+  import('./components/CoopLifeModal').then((m) => ({ default: m.CoopLifeModal }))
+);
 
 function createInitialHud(bestScore: number, muted: boolean): HudSnapshot {
   return {
@@ -108,6 +111,7 @@ function SwarajyaGameShell() {
   const [aboutOpen, setAboutOpen] = useState(false);
   const [warRoomOpen, setWarRoomOpen] = useState(false);
   const [empireMapOpen, setEmpireMapOpen] = useState(false);
+  const [coopLifeOpen, setCoopLifeOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [authSession, setAuthSession] = useState<AuthSession | null>(() => loadStoredSession());
   const [tacticalPlan, setTacticalPlan] = useState<TacticalPlan>(DEFAULT_PLAN);
@@ -138,7 +142,7 @@ function SwarajyaGameShell() {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  // Hotkey M toggles the interactive Maratha Empire War Map
+  // Hotkey M toggles Empire War Map; B toggles Co-op, Free Building & Vaidya Hub
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -153,6 +157,8 @@ function SwarajyaGameShell() {
       }
       if (e.code === 'KeyM' && !e.repeat && (phase === 'title' || phase === 'playing' || phase === 'paused')) {
         setEmpireMapOpen((prev) => !prev);
+      } else if (e.code === 'KeyB' && !e.repeat && (phase === 'title' || phase === 'playing' || phase === 'paused')) {
+        setCoopLifeOpen((prev) => !prev);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -257,13 +263,14 @@ function SwarajyaGameShell() {
 
       {phase === 'loading' && <LoadingScreen loading={loading} t={t} />}
 
-      {phase === 'title' && !settingsOpen && !aboutOpen && !warRoomOpen && !empireMapOpen && !authOpen && (
+      {phase === 'title' && !settingsOpen && !aboutOpen && !warRoomOpen && !empireMapOpen && !authOpen && !coopLifeOpen && (
         <TitleScreen
           t={t}
           language={settings.language}
           onStart={handleStart}
           onOpenWarRoom={() => setWarRoomOpen(true)}
           onOpenEmpireMap={() => setEmpireMapOpen(true)}
+          onOpenCoopLife={() => setCoopLifeOpen(true)}
           onOpenAuth={() => setAuthOpen(true)}
           authLabel={authSession?.displayName ?? null}
           onOpenSettings={() => {
@@ -357,6 +364,17 @@ function SwarajyaGameShell() {
             session={authSession}
             onSessionChange={setAuthSession}
             onClose={() => setAuthOpen(false)}
+          />
+        )}
+
+        {coopLifeOpen && (
+          <CoopLifeModal
+            open={coopLifeOpen}
+            authSession={authSession}
+            playerPos={{ x: hud.playerX, z: hud.playerZ }}
+            onClose={() => setCoopLifeOpen(false)}
+            onHorseMountChange={(mounted) => engineRef.current?.setHorseMounted(mounted)}
+            onBuildingsSync={(blds) => engineRef.current?.syncCoopBuildings(blds)}
           />
         )}
       </Suspense>

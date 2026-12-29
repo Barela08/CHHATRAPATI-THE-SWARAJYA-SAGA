@@ -76,6 +76,9 @@ export interface SocketClientCallbacks {
   onWorldEvent?: (event: Record<string, unknown>) => void;
   onArmyDispatched?: (movement: Record<string, unknown>, army: Record<string, unknown>) => void;
   onEconomyUpdated?: (economy: Record<string, unknown>) => void;
+  onBuildingChanged?: (action: string, building: Record<string, unknown>) => void;
+  onPlayerLifeChanged?: (action: string, player: Record<string, unknown>) => void;
+  onPartyChanged?: (party: Record<string, unknown>) => void;
   onError?: (message: string) => void;
 }
 
@@ -308,6 +311,21 @@ export class SocketClient {
 
     if (msg.type === 'economy_updated' && msg.economy && typeof msg.economy === 'object') {
       this.callbacks.onEconomyUpdated?.(msg.economy as Record<string, unknown>);
+      return;
+    }
+
+    if (msg.type === 'building_changed' && typeof msg.action === 'string' && msg.building && typeof msg.building === 'object') {
+      this.callbacks.onBuildingChanged?.(msg.action, msg.building as Record<string, unknown>);
+      return;
+    }
+
+    if (msg.type === 'player_life_changed' && typeof msg.action === 'string' && msg.player && typeof msg.player === 'object') {
+      this.callbacks.onPlayerLifeChanged?.(msg.action, msg.player as Record<string, unknown>);
+      return;
+    }
+
+    if (msg.type === 'party_changed' && msg.party && typeof msg.party === 'object') {
+      this.callbacks.onPartyChanged?.(msg.party as Record<string, unknown>);
       return;
     }
 

@@ -20,6 +20,7 @@ import { createHealthHandler } from './server/health';
 import { createRateLimitMiddleware, SlidingWindowRateLimiter } from './server/rateLimit';
 import { SwarajyaRoomLoop } from './server/roomLoop';
 import { WorldPersistenceStore, type PersistentArmyUnits } from './server/supabaseStore';
+import { CoopWorldAuthority } from './server/coopWorld';
 import { createWebhookVerifyHandler, verifyWebhookRequest } from './server/webhooks';
 
 const PORT = Number(process.env.PORT || 3080);
@@ -81,9 +82,29 @@ export async function createAppServer(options?: { snapshotPath?: string; forceMe
   // Hydrate authoritative forts from Supabase when configured
   await fortWar.hydrateFromRemoteIfConfigured();
 
-  // Periodically resolve arriving armies (unref'd so tests exit cleanly)
+  const coopWorld = new CoopWorldAuthority({
+    snapshotPath: options?.forceMemoryStore
+      ? null
+      : options?.snapshotPath
+        ? path.join(path.dirname(options.snapshotPath), 'coop_world.snapshot.json')
+        : undefined,
+    hooks: {
+      onBuildingChanged: (action, building) => {
+        roomLoop.broadcastBuildingChanged(action, building as unknown as Record<string, unknown>);
+      },
+      onPlayerLifeChanged: (action, player) => {
+        roomLoop.broadcastPlayerLifeChanged(action, player as unknown as Record<string, unknown>);
+      },
+      onPartyChanged: (party) => {
+        roomLoop.broadcastPartyChanged(party as unknown as Record<string, unknown>);
+      },
+    },
+  });
+
+  // Periodically resolve arriving armies & medical recoveries (unref'd so tests exit cleanly)
   const movementTimer = setInterval(() => {
     fortWar.advanceMovements();
+    coopWorld.advanceAllRecoveries();
   }, 2000);
   movementTimer.unref();
 
@@ -352,6 +373,192 @@ export async function createAppServer(options?: { snapshotPath?: string; forceMe
     }
   );
 
+  // =========================================================================
+  // Co-op Worlds, Free Building, Hospital Recovery & Everyday Life APIs
+  // =========================================================================
+  app.get('/api/coop/state', requireWarActor(false), (req: AuthenticatedRequest, res: Response) => {
+    const actor = req.actor!;
+    const player = coopWorld.getOrCreatePlayer(actor.uid, actor.displayName, actor.role);
+    const worldId = String(req.query.worldId || player.worldId || 'swarajya_coop_main');
+    res.json({
+      ok: true,
+      friendlyFireEnabled: coopWorld.checkPvpDamageAllowed(worldId),
+      player,
+      worlds: coopWorld.listWorlds(),
+      parties: coopWorld.listParties(worldId),
+      buildings: coopWorld.listBuildings(worldId),
+      medicalFacilities: coopWorld.listMedicalFacilities(),
+    });
+  });
+
+  app.post('/api/coop/world/create', requireWarActor(false), (req: AuthenticatedRequest, res: Response) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const world = coopWorld.createWorld({
+      name: String(body.name || 'Swarajya Co-op World'),
+      hostPlayerId: req.actor!.uid,
+      maxPlayers: Number(body.maxPlayers || 16),
+    });
+    res.status(201).json({ ok: true, world });
+  });
+
+  app.post('/api/coop/world/join', requireWarActor(false), (req: AuthenticatedRequest, res: Response) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = coopWorld.joinWorldByCode(
+      String(body.code || body.worldId || 'swarajya_coop_main'),
+      req.actor!.uid,
+      req.actor!.displayName
+    );
+    res.status(result.ok ? 200 : 404).json(result);
+  });
+
+  app.post('/api/coop/party/join', requireWarActor(false), (req: AuthenticatedRequest, res: Response) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = coopWorld.createOrJoinParty({
+      worldId: typeof body.worldId === 'string' ? body.worldId : undefined,
+      partyId: typeof body.partyId === 'string' ? body.partyId : undefined,
+      name: typeof body.name === 'string' ? body.name : undefined,
+      playerId: req.actor!.uid,
+      displayName: req.actor!.displayName,
+      role: req.actor!.role,
+      sharedObjective: typeof body.sharedObjective === 'string' ? body.sharedObjective : undefined,
+    });
+    res.json(result);
+  });
+
+  app.post('/api/coop/building/place', createRateLimitMiddleware(economyLimiter, 'building_place'), requireWarActor(false), (req: AuthenticatedRequest, res: Response) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const fortId = typeof body.fortId === 'string' ? body.fortId : 'shivneri';
+    const fortCtrl = fortWar.getFort(fortId)?.currentController ?? 'Swarajya';
+    const result = coopWorld.placeBuilding({
+      worldId: typeof body.worldId === 'string' ? body.worldId : undefined,
+      playerId: req.actor!.uid,
+      displayName: req.actor!.displayName,
+      structureType: String(body.structureType || ''),
+      x: Number(body.x || 0),
+      y: Number(body.y || 0),
+      z: Number(body.z || 0),
+      rotationYaw: Number(body.rotationYaw || 0),
+      territoryController: fortCtrl,
+    });
+    res.status(result.ok ? 201 : 400).json(result);
+  });
+
+  app.post('/api/coop/building/work', createRateLimitMiddleware(economyLimiter, 'building_work'), requireWarActor(false), (req: AuthenticatedRequest, res: Response) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = coopWorld.workOnBuilding({
+      buildingId: String(body.buildingId || ''),
+      playerId: req.actor!.uid,
+      displayName: req.actor!.displayName,
+      action: (body.action === 'repair' || body.action === 'upgrade' ? body.action : 'build'),
+    });
+    res.status(result.ok ? 200 : 400).json(result);
+  });
+
+  app.post('/api/coop/building/permission', requireWarActor(false), (req: AuthenticatedRequest, res: Response) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const perm = String(body.permission || 'visitor');
+    const safePerm = (['owner', 'co_builder', 'visitor', 'restricted'].includes(perm) ? perm : 'visitor') as
+      | 'owner'
+      | 'co_builder'
+      | 'visitor'
+      | 'restricted';
+    const result = coopWorld.grantBuildingPermission({
+      buildingId: String(body.buildingId || ''),
+      ownerPlayerId: req.actor!.uid,
+      targetPlayerId: String(body.targetPlayerId || ''),
+      permission: safePerm,
+    });
+    res.status(result.ok ? 200 : 403).json(result);
+  });
+
+  app.delete('/api/coop/building/:id', requireWarActor(false), (req: AuthenticatedRequest, res: Response) => {
+    const result = coopWorld.demolishBuilding(String(req.params.id || ''), req.actor!.uid);
+    res.status(result.ok ? 200 : 403).json(result);
+  });
+
+  app.post('/api/coop/medical/injure', requireWarActor(false), (req: AuthenticatedRequest, res: Response) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = coopWorld.injurePlayer({
+      playerId: req.actor!.uid,
+      displayName: req.actor!.displayName,
+      damageOverflow: Number(body.damageOverflow || 10),
+      playerX: Number(body.x || 0),
+      playerZ: Number(body.z || 0),
+    });
+    res.json(result);
+  });
+
+  app.post('/api/coop/medical/revive', requireWarActor(false), (req: AuthenticatedRequest, res: Response) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = coopWorld.reviveTeammate({
+      targetPlayerId: String(body.targetPlayerId || req.actor!.uid),
+      rescuerPlayerId: req.actor!.uid,
+      rescuerDisplayName: req.actor!.displayName,
+      useBandage: body.useBandage === true,
+    });
+    res.status(result.ok ? 200 : 400).json(result);
+  });
+
+  app.post('/api/coop/medical/transport', requireWarActor(false), (req: AuthenticatedRequest, res: Response) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = coopWorld.sendToMedicalFacility({
+      playerId: req.actor!.uid,
+      useHerbalMedicine: body.useHerbalMedicine === true,
+    });
+    res.json(result);
+  });
+
+  app.post('/api/coop/life/buy', requireWarActor(false), (req: AuthenticatedRequest, res: Response) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = coopWorld.buyMarketItem({
+      playerId: req.actor!.uid,
+      itemKey: String(body.itemKey || ''),
+    });
+    res.status(result.ok ? 200 : 400).json(result);
+  });
+
+  app.post('/api/coop/life/consume', requireWarActor(false), (req: AuthenticatedRequest, res: Response) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = coopWorld.consumeItem({
+      playerId: req.actor!.uid,
+      itemKey: String(body.itemKey || 'food') as 'food' | 'water' | 'bandages' | 'herbal_medicine',
+    });
+    res.status(result.ok ? 200 : 400).json(result);
+  });
+
+  app.post('/api/coop/life/action', requireWarActor(false), (req: AuthenticatedRequest, res: Response) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const raw = String(body.action || 'rest');
+    const action = (['rest', 'mount', 'dismount', 'feed_horse'].includes(raw) ? raw : 'rest') as
+      | 'rest'
+      | 'mount'
+      | 'dismount'
+      | 'feed_horse';
+    const result = coopWorld.restAndHorseAction({
+      playerId: req.actor!.uid,
+      action,
+    });
+    res.status(result.ok ? 200 : 400).json(result);
+  });
+
+  app.post('/api/coop/territory/check', requireWarActor(false), (req: AuthenticatedRequest, res: Response) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const fortId = typeof body.fortId === 'string' ? body.fortId : 'sinhagad';
+    const ctrl =
+      typeof body.territoryController === 'string'
+        ? body.territoryController
+        : fortWar.getFort(fortId)?.currentController ?? 'Mughal';
+    const alert = coopWorld.evaluateTerritoryCheck({
+      territoryController: ctrl,
+      distanceToGuardM: Number(body.distanceToGuardM ?? 14),
+      isSprinting: body.isSprinting === true,
+      weaponDrawn: body.weaponDrawn === true,
+      hasDisguise: body.hasDisguise === true,
+      playerId: req.actor!.uid,
+    });
+    res.json({ ok: true, territoryController: ctrl, ...alert });
+  });
+
   if (getIsProduction()) {
     const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir, { maxAge: '1h', etag: true }));
@@ -386,7 +593,7 @@ export async function createAppServer(options?: { snapshotPath?: string; forceMe
     });
   }
 
-  return { app, httpServer, roomLoop, fortWar, movementTimer };
+  return { app, httpServer, roomLoop, fortWar, coopWorld, movementTimer };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
