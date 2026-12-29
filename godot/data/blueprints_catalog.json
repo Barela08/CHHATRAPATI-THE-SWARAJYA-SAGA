@@ -1,0 +1,312 @@
+{
+  "blueprints": [
+    {
+      "type": "mavla_hut",
+      "label": "Mavla Mud Hut",
+      "category": "personal",
+      "radiusM": 2.2,
+      "widthM": 3.4,
+      "depthM": 3.2,
+      "heightM": 2.8,
+      "costMoney": 60,
+      "costTimber": 25,
+      "costStone": 10,
+      "costIron": 0,
+      "buildDurationSec": 8,
+      "colorHex": "#b58d5e"
+    },
+    {
+      "type": "stone_home",
+      "label": "Stone House (Wada)",
+      "category": "personal",
+      "radiusM": 3.2,
+      "widthM": 5.2,
+      "depthM": 4.4,
+      "heightM": 4.2,
+      "costMoney": 160,
+      "costTimber": 45,
+      "costStone": 60,
+      "costIron": 12,
+      "buildDurationSec": 20,
+      "colorHex": "#8d8376"
+    },
+    {
+      "type": "storage_room",
+      "label": "Storage Room",
+      "category": "personal",
+      "radiusM": 2,
+      "widthM": 3,
+      "depthM": 2.8,
+      "heightM": 2.5,
+      "costMoney": 75,
+      "costTimber": 22,
+      "costStone": 20,
+      "costIron": 5,
+      "buildDurationSec": 10,
+      "colorHex": "#9c7d56"
+    },
+    {
+      "type": "timber_fence",
+      "label": "Wooden Fence",
+      "category": "personal",
+      "radiusM": 1.4,
+      "widthM": 3.6,
+      "depthM": 0.5,
+      "heightM": 1.3,
+      "costMoney": 20,
+      "costTimber": 10,
+      "costStone": 0,
+      "costIron": 0,
+      "buildDurationSec": 4,
+      "colorHex": "#7e5a38"
+    },
+    {
+      "type": "military_camp",
+      "label": "Mavla Camp Tent",
+      "category": "military",
+      "radiusM": 2.4,
+      "widthM": 3.6,
+      "depthM": 3.6,
+      "heightM": 2.6,
+      "costMoney": 80,
+      "costTimber": 18,
+      "costStone": 5,
+      "costIron": 4,
+      "buildDurationSec": 8,
+      "colorHex": "#c87028"
+    },
+    {
+      "type": "watch_post",
+      "label": "Watch Post",
+      "category": "military",
+      "radiusM": 2.1,
+      "widthM": 2.6,
+      "depthM": 2.6,
+      "heightM": 5,
+      "costMoney": 120,
+      "costTimber": 36,
+      "costStone": 25,
+      "costIron": 8,
+      "buildDurationSec": 14,
+      "colorHex": "#806244"
+    },
+    {
+      "type": "barracks",
+      "label": "Barracks",
+      "category": "military",
+      "radiusM": 3.6,
+      "widthM": 6.2,
+      "depthM": 4.2,
+      "heightM": 3.6,
+      "costMoney": 220,
+      "costTimber": 55,
+      "costStone": 55,
+      "costIron": 18,
+      "buildDurationSec": 24,
+      "colorHex": "#7c6f60"
+    },
+    {
+      "type": "defensive_wall",
+      "label": "Stone Bastion Wall",
+      "category": "military",
+      "radiusM": 2.2,
+      "widthM": 4.8,
+      "depthM": 1.2,
+      "heightM": 3.4,
+      "costMoney": 110,
+      "costTimber": 10,
+      "costStone": 45,
+      "costIron": 6,
+      "buildDurationSec": 14,
+      "colorHex": "#635c55"
+    },
+    {
+      "type": "horse_stable",
+      "label": "Horse Stable",
+      "category": "transportation",
+      "radiusM": 3,
+      "widthM": 4.8,
+      "depthM": 3.8,
+      "heightM": 3.2,
+      "costMoney": 130,
+      "costTimber": 40,
+      "costStone": 18,
+      "costIron": 6,
+      "buildDurationSec": 14,
+      "colorHex": "#8c653e"
+    },
+    {
+      "type": "cart_shed",
+      "label": "Bailgadi Shed",
+      "category": "transportation",
+      "radiusM": 2.5,
+      "widthM": 4.2,
+      "depthM": 3.2,
+      "heightM": 2.8,
+      "costMoney": 90,
+      "costTimber": 30,
+      "costStone": 10,
+      "costIron": 4,
+      "buildDurationSec": 10,
+      "colorHex": "#7a5937"
+    },
+    {
+      "type": "village_well",
+      "label": "Stone Well (Vihir)",
+      "category": "community",
+      "radiusM": 1.8,
+      "widthM": 2.4,
+      "depthM": 2.4,
+      "heightM": 1.4,
+      "costMoney": 85,
+      "costTimber": 12,
+      "costStone": 34,
+      "costIron": 2,
+      "buildDurationSec": 12,
+      "colorHex": "#6a7478"
+    },
+    {
+      "type": "market_stall",
+      "label": "Market Stall (Bazaar)",
+      "category": "community",
+      "radiusM": 2,
+      "widthM": 3.2,
+      "depthM": 2.2,
+      "heightM": 2.6,
+      "costMoney": 70,
+      "costTimber": 20,
+      "costStone": 5,
+      "costIron": 0,
+      "buildDurationSec": 8,
+      "colorHex": "#b36b32"
+    },
+    {
+      "type": "vaidya_tent",
+      "label": "Vaidya Medical Tent",
+      "category": "community",
+      "radiusM": 2.4,
+      "widthM": 3.4,
+      "depthM": 3.2,
+      "heightM": 2.7,
+      "costMoney": 115,
+      "costTimber": 24,
+      "costStone": 10,
+      "costIron": 4,
+      "buildDurationSec": 12,
+      "colorHex": "#2f7a57"
+    },
+    {
+      "type": "fort_wall_repair",
+      "label": "Fort Wall Repair Kit",
+      "category": "fort_development",
+      "radiusM": 2,
+      "widthM": 3.2,
+      "depthM": 1.4,
+      "heightM": 2.8,
+      "costMoney": 140,
+      "costTimber": 20,
+      "costStone": 55,
+      "costIron": 12,
+      "buildDurationSec": 16,
+      "colorHex": "#736a60",
+      "requiresFriendlyTerritory": true
+    },
+    {
+      "type": "watchtower_restore",
+      "label": "Watchtower Restoration",
+      "category": "fort_development",
+      "radiusM": 2.4,
+      "widthM": 3,
+      "depthM": 3,
+      "heightM": 5.8,
+      "costMoney": 210,
+      "costTimber": 40,
+      "costStone": 70,
+      "costIron": 16,
+      "buildDurationSec": 22,
+      "colorHex": "#6b6359",
+      "requiresFriendlyTerritory": true
+    }
+  ],
+  "protectedLandmarks": [
+    {
+      "id": "darbar_terrace",
+      "name": "Shivaji Maharaj Darbar Terrace",
+      "x": 0,
+      "z": -18,
+      "radiusM": 6.5
+    },
+    {
+      "id": "maha_darwaza",
+      "name": "Maha Darwaza Gateway",
+      "x": 0,
+      "z": 22,
+      "radiusM": 6
+    },
+    {
+      "id": "flag_dais",
+      "name": "Bhagwa Zenda Dais",
+      "x": -17.1,
+      "z": -2.2,
+      "radiusM": 3.2
+    },
+    {
+      "id": "cistern_basin",
+      "name": "Royal Water Cistern",
+      "x": 9.2,
+      "z": -6.5,
+      "radiusM": 3.8
+    }
+  ],
+  "marketCatalog": [
+    {
+      "itemKey": "food",
+      "label": "Bhakri & Pithla Meal",
+      "priceMoney": 15,
+      "qtyPerPurchase": 2,
+      "effectNote": "+35 Hunger, +12 HP"
+    },
+    {
+      "itemKey": "water",
+      "label": "Copper Water Vessel",
+      "priceMoney": 8,
+      "qtyPerPurchase": 2,
+      "effectNote": "+40 Thirst, +18 Stamina"
+    },
+    {
+      "itemKey": "bandages",
+      "label": "Clean Cloth Bandages",
+      "priceMoney": 22,
+      "qtyPerPurchase": 2,
+      "effectNote": "Stops bleeding, +25 HP"
+    },
+    {
+      "itemKey": "herbal_medicine",
+      "label": "Vaidya Herbal Kadha",
+      "priceMoney": 40,
+      "qtyPerPurchase": 1,
+      "effectNote": "Speeds recovery, +40 HP"
+    },
+    {
+      "itemKey": "timber",
+      "label": "Sahyadri Teak Bundle",
+      "priceMoney": 25,
+      "qtyPerPurchase": 30,
+      "effectNote": "Construction material"
+    },
+    {
+      "itemKey": "stone",
+      "label": "Basalt Stone Blocks",
+      "priceMoney": 30,
+      "qtyPerPurchase": 25,
+      "effectNote": "Construction & fort repair"
+    },
+    {
+      "itemKey": "iron",
+      "label": "Forged Iron Ingots",
+      "priceMoney": 45,
+      "qtyPerPurchase": 12,
+      "effectNote": "Weapons & fortification"
+    }
+  ]
+}

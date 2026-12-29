@@ -1,0 +1,103 @@
+{
+  "product": "Chhatrapati: The Swarajya Saga",
+  "vendor": "HackifyPro",
+  "manifestVersion": "2.0.0",
+  "projection": {
+    "originLat": 18.25,
+    "originLon": 73.45,
+    "scaleMetersPerDegree": 28000,
+    "description": "Scaled real-world 17th-century Indian subcontinent & Maharashtra geography spanning Konkan Coast, Sahyadri Western Ghats, Maval Valleys, Deccan Plateau, Gujarat, Malwa, Carnatic, and Bengal."
+  },
+  "biomes": [
+    { "id": "sahyadri_ridge", "elevationRangeM": [750, 1450], "splatPrimary": "basalt_rock", "vegetation": ["karvi_shrub", "mountain_grass", "windswept_ficus"] },
+    { "id": "maval_valley", "elevationRangeM": [450, 750], "splatPrimary": "sahyadri_grass", "vegetation": ["teak_tree", "bamboo_grove", "rice_paddy"] },
+    { "id": "desh_plains", "elevationRangeM": [400, 620], "splatPrimary": "laterite_soil", "vegetation": ["banyan_tree", "acacia", "jowar_fields"] },
+    { "id": "konkan_jungle", "elevationRangeM": [15, 250], "splatPrimary": "laterite_soil", "vegetation": ["dense_teak", "coconut_palm", "mango_orchard"] },
+    { "id": "arabian_coast", "elevationRangeM": [-20, 15], "splatPrimary": "coastal_sand", "vegetation": ["mangrove", "casuarina", "sea_rocks"] }
+  ],
+  "factions": [
+    { "id": "Swarajya", "color": "#e67e22", "banner": "Bhagwa Dhwaj" },
+    { "id": "Mughal", "color": "#2e7d32", "banner": "Imperial Alam" },
+    { "id": "Adilshahi", "color": "#b71c1c", "banner": "Bijapur Standard" },
+    { "id": "Qutb Shahi", "color": "#c79a26", "banner": "Golconda Banner" },
+    { "id": "Siddis", "color": "#2b2b30", "banner": "Janjira Standard" }
+  ],
+  "forts": [
+    { "id": "raigad", "name": "Raigad", "nameMr": "रायगड", "category": "giri_durg", "biome": "sahyadri_ridge", "region": "Konkan-Sahyadri", "lat": 18.2347, "lon": 73.4464, "worldX": -101, "worldZ": -428, "elevationM": 820, "initialController": "Swarajya", "defenceStrength": 240, "garrison": 3500, "supplies": 96, "commander": "Hiruji Indalkar (Garrison)", "historicalYear": 1674, "historicalNote": "Royal capital where Chhatrapati Shivaji Maharaj was crowned in 1674.", "approachModes": ["gate_siege", "cliff_climb", "jasoosi_sabotage"], "warEnabled": true },
+    { "id": "rajgad", "name": "Rajgad", "nameMr": "राजगड", "category": "giri_durg", "biome": "sahyadri_ridge", "region": "Maval", "lat": 18.2462, "lon": 73.6822, "worldX": 6502, "worldZ": -106, "elevationM": 1376, "initialController": "Swarajya", "defenceStrength": 210, "garrison": 2400, "supplies": 90, "commander": "Yesaji Kank", "historicalYear": 1647, "historicalNote": "First capital of Swarajya for over two decades with Padmavati & Suvela machis.", "approachModes": ["gate_siege", "cliff_climb", "jasoosi_sabotage"], "warEnabled": true },
+    { "id": "torna", "name": "Torna (Prachandagad)", "nameMr": "तोरणा", "category": "giri_durg", "biome": "sahyadri_ridge", "region": "Maval", "lat": 18.2768, "lon": 73.6214, "worldX": 4799, "worldZ": 750, "elevationM": 1403, "initialController": "Swarajya", "defenceStrength": 185, "garrison": 1600, "supplies": 82, "commander": "Mavla Killedar", "historicalYear": 1646, "historicalNote": "First major fort captured by young Shivaji Maharaj in 1646.", "approachModes": ["gate_siege", "cliff_climb"], "warEnabled": true },
+    { "id": "pratapgad", "name": "Pratapgad", "nameMr": "प्रतापगड", "category": "giri_durg", "biome": "konkan_jungle", "region": "Jawali", "lat": 17.9374, "lon": 73.5806, "worldX": 3657, "worldZ": -8753, "elevationM": 1080, "initialController": "Swarajya", "defenceStrength": 220, "garrison": 2100, "supplies": 88, "commander": "Moropant Pingale", "historicalYear": 1659, "historicalNote": "Site of the decisive 1659 encounter with Afzal Khan.", "approachModes": ["gate_siege", "jasoosi_sabotage"], "warEnabled": true },
+    { "id": "sinhagad", "name": "Sinhagad (Kondhana)", "nameMr": "सिंहगड (कोंढाणा)", "category": "giri_durg", "biome": "sahyadri_ridge", "region": "Desh", "lat": 18.3663, "lon": 73.7559, "worldX": 8565, "worldZ": 3256, "elevationM": 1312, "initialController": "Mughal", "defenceStrength": 195, "garrison": 2200, "supplies": 80, "commander": "Udaybhan Rathod", "historicalYear": 1670, "historicalNote": "Steep-cliffed stronghold overlooking Pune, famed for Tanaji Malusare's assault.", "approachModes": ["gate_siege", "cliff_climb", "jasoosi_sabotage"], "warEnabled": true },
+    { "id": "panhala", "name": "Panhala", "nameMr": "पन्हाळा", "category": "giri_durg", "biome": "desh_plains", "region": "Kolhapur", "lat": 16.8112, "lon": 74.1079, "worldX": 18421, "worldZ": -40286, "elevationM": 977, "initialController": "Adilshahi", "defenceStrength": 190, "garrison": 2600, "supplies": 84, "commander": "Siddi Jauhar", "historicalYear": 1660, "historicalNote": "Strategic southern fort linked to the Pavankhind escape.", "approachModes": ["gate_siege", "jasoosi_sabotage"], "warEnabled": true },
+    { "id": "purandar", "name": "Purandar", "nameMr": "पुरंदर", "category": "giri_durg", "biome": "desh_plains", "region": "Desh", "lat": 18.2827, "lon": 73.9735, "worldX": 14658, "worldZ": 916, "elevationM": 1387, "initialController": "Mughal", "defenceStrength": 205, "garrison": 2500, "supplies": 78, "commander": "Imperial Killedar", "historicalYear": 1665, "historicalNote": "Twin-fort stronghold linked to Murarbaji Deshpande's defense and the 1665 treaty.", "approachModes": ["gate_siege", "cliff_climb", "jasoosi_sabotage"], "warEnabled": true },
+    { "id": "lohagad", "name": "Lohagad", "nameMr": "लोहगड", "category": "giri_durg", "biome": "maval_valley", "region": "Maval", "lat": 18.7107, "lon": 73.4757, "worldX": 720, "worldZ": 12900, "elevationM": 1033, "initialController": "Swarajya", "defenceStrength": 170, "garrison": 1400, "supplies": 85, "commander": "Mavla Killedar", "historicalYear": 1670, "historicalNote": "Hill fort guarding the Bhore Ghat trade corridor.", "approachModes": ["gate_siege", "cliff_climb"], "warEnabled": true },
+    { "id": "vishalgad", "name": "Vishalgad", "nameMr": "विशाळगड", "category": "giri_durg", "biome": "konkan_jungle", "region": "Konkan-Sahyadri", "lat": 16.9056, "lon": 73.7445, "worldX": 8246, "worldZ": -37643, "elevationM": 1130, "initialController": "Adilshahi", "defenceStrength": 175, "garrison": 1800, "supplies": 76, "commander": "Garrison Commander", "historicalYear": 1660, "historicalNote": "Mountain refuge reached after Baji Prabhu Deshpande's stand at Ghodkhind.", "approachModes": ["gate_siege", "cliff_climb", "jasoosi_sabotage"], "warEnabled": true },
+    { "id": "shivneri", "name": "Shivneri", "nameMr": "शिवनेरी", "category": "giri_durg", "biome": "maval_valley", "region": "Junnar", "lat": 19.1984, "lon": 73.8559, "worldX": 11365, "worldZ": 26555, "elevationM": 1024, "initialController": "Mughal", "defenceStrength": 200, "garrison": 2000, "supplies": 86, "commander": "Mughal Killedar", "historicalYear": 1630, "historicalNote": "Birthplace of Chhatrapati Shivaji Maharaj with seven defensive gates.", "approachModes": ["gate_siege", "cliff_climb", "jasoosi_sabotage"], "warEnabled": true },
+    { "id": "sajjangad", "name": "Sajjangad", "nameMr": "सज्जनगड", "category": "giri_durg", "biome": "sahyadri_ridge", "region": "Satara", "lat": 17.6531, "lon": 73.9222, "worldX": 13222, "worldZ": -16713, "elevationM": 920, "initialController": "Swarajya", "defenceStrength": 145, "garrison": 1100, "supplies": 82, "commander": "Garrison Officer", "historicalYear": 1673, "historicalNote": "Hill fort near Satara associated with Samarth Ramdas Swami.", "approachModes": ["gate_siege"], "warEnabled": true },
+    { "id": "rangana", "name": "Rangana", "nameMr": "रांगणा", "category": "giri_durg", "biome": "konkan_jungle", "region": "South Sahyadri", "lat": 16.0772, "lon": 73.8569, "worldX": 11393, "worldZ": -60838, "elevationM": 790, "initialController": "Swarajya", "defenceStrength": 160, "garrison": 1250, "supplies": 78, "commander": "Garrison Officer", "historicalYear": 1659, "historicalNote": "Remote southern Sahyadri forest fort defending trade routes into Konkan.", "approachModes": ["gate_siege", "cliff_climb"], "warEnabled": true },
+    { "id": "salher", "name": "Salher", "nameMr": "साल्हेर", "category": "giri_durg", "biome": "sahyadri_ridge", "region": "Baglan-Nashik", "lat": 20.7222, "lon": 73.9411, "worldX": 13751, "worldZ": 69222, "elevationM": 1567, "initialController": "Mughal", "defenceStrength": 215, "garrison": 2400, "supplies": 80, "commander": "Baglan Killedar", "historicalYear": 1672, "historicalNote": "Site of the landmark 1672 open-field Battle of Salher.", "approachModes": ["gate_siege", "cliff_climb"], "warEnabled": true },
+    { "id": "mulher", "name": "Mulher", "nameMr": "मुल्हेर", "category": "giri_durg", "biome": "sahyadri_ridge", "region": "Baglan-Nashik", "lat": 20.7136, "lon": 74.0628, "worldX": 17158, "worldZ": 68981, "elevationM": 1306, "initialController": "Mughal", "defenceStrength": 180, "garrison": 1700, "supplies": 75, "commander": "Mughal Officer", "historicalYear": 1672, "historicalNote": "Sister fortress of Salher guarding northern Baglan passes.", "approachModes": ["gate_siege", "cliff_climb"], "warEnabled": true },
+    { "id": "sindhudurg", "name": "Sindhudurg", "nameMr": "सिंधुदुर्ग", "category": "jala_durg", "biome": "arabian_coast", "region": "Malvan Coast", "lat": 16.0428, "lon": 73.4601, "worldX": 283, "worldZ": -61802, "elevationM": 12, "initialController": "Swarajya", "defenceStrength": 235, "garrison": 2800, "supplies": 94, "commander": "Admiral Officer", "historicalYear": 1667, "historicalNote": "Premier island naval fortress built by Shivaji Maharaj on Kurte Island.", "approachModes": ["sea_raid", "gate_siege"], "warEnabled": true },
+    { "id": "vijaydurg", "name": "Vijaydurg", "nameMr": "विजयदुर्ग", "category": "jala_durg", "biome": "arabian_coast", "region": "Ratnagiri Coast", "lat": 16.5608, "lon": 73.3324, "worldX": -3293, "worldZ": -47298, "elevationM": 15, "initialController": "Swarajya", "defenceStrength": 225, "garrison": 2200, "supplies": 90, "commander": "Maratha Armada", "historicalYear": 1653, "historicalNote": "Triple-walled coastal fortress with submerged rock barrier.", "approachModes": ["sea_raid", "gate_siege"], "warEnabled": true },
+    { "id": "suvarnadurg", "name": "Suvarnadurg", "nameMr": "सुवर्णदुर्ग", "category": "jala_durg", "biome": "arabian_coast", "region": "Harnai Coast", "lat": 17.8159, "lon": 73.0897, "worldX": -10088, "worldZ": -12155, "elevationM": 11, "initialController": "Swarajya", "defenceStrength": 185, "garrison": 1600, "supplies": 86, "commander": "Coastal Killedar", "historicalYear": 1660, "historicalNote": "Golden sea fortress anchoring the middle Konkan naval patrol line.", "approachModes": ["sea_raid", "gate_siege"], "warEnabled": true },
+    { "id": "padmadurg", "name": "Padmadurg (Kasa)", "nameMr": "पद्मदुर्ग (कासा)", "category": "jala_durg", "biome": "arabian_coast", "region": "Raigad Coast", "lat": 18.3292, "lon": 72.9445, "worldX": -14154, "worldZ": 2218, "elevationM": 10, "initialController": "Swarajya", "defenceStrength": 170, "garrison": 1200, "supplies": 80, "commander": "Maratha Armada", "historicalYear": 1676, "historicalNote": "Island bastion built northeast of Janjira to counterbalance Siddi naval raids.", "approachModes": ["sea_raid"], "warEnabled": true },
+    { "id": "colaba", "name": "Colaba (Alibag)", "nameMr": "कुलाबा (अलिबाग)", "category": "jala_durg", "biome": "arabian_coast", "region": "Alibag Coast", "lat": 18.6345, "lon": 72.8639, "worldX": -16411, "worldZ": 10766, "elevationM": 8, "initialController": "Swarajya", "defenceStrength": 165, "garrison": 1350, "supplies": 84, "commander": "Coastal Officer", "historicalYear": 1680, "historicalNote": "Tidal sea fortress safeguarding the north Konkan coast.", "approachModes": ["sea_raid", "gate_siege"], "warEnabled": true },
+    { "id": "khanderi", "name": "Khanderi", "nameMr": "खांदेरी", "category": "jala_durg", "biome": "arabian_coast", "region": "North Konkan", "lat": 18.7042, "lon": 72.8117, "worldX": -17872, "worldZ": 12718, "elevationM": 11, "initialController": "Swarajya", "defenceStrength": 160, "garrison": 1100, "supplies": 78, "commander": "Maynak Bhandari", "historicalYear": 1679, "historicalNote": "Island fort fortified in 1679 opposite Mumbai harbor.", "approachModes": ["sea_raid"], "warEnabled": true },
+    { "id": "underi", "name": "Underi", "nameMr": "उंदेरी", "category": "jala_durg", "biome": "arabian_coast", "region": "North Konkan", "lat": 18.7061, "lon": 72.8386, "worldX": -17119, "worldZ": 12771, "elevationM": 9, "initialController": "Siddis", "defenceStrength": 145, "garrison": 950, "supplies": 74, "commander": "Siddi Garrison", "historicalYear": 1680, "historicalNote": "Twin island opposite Khanderi held by the Siddi fleet.", "approachModes": ["sea_raid"], "warEnabled": true },
+    { "id": "janjira", "name": "Murud-Janjira", "nameMr": "मुरुड-जंजिरा", "category": "jala_durg", "biome": "arabian_coast", "region": "Murud Coast", "lat": 18.2999, "lon": 72.9647, "worldX": -13588, "worldZ": 1397, "elevationM": 14, "initialController": "Siddis", "defenceStrength": 265, "garrison": 3200, "supplies": 92, "commander": "Siddi Qasim", "historicalYear": 1670, "historicalNote": "Formidable island sea fortress held by the Siddis of Janjira.", "approachModes": ["sea_raid", "jasoosi_sabotage"], "warEnabled": true },
+    { "id": "jinji", "name": "Jinji (Gingee)", "nameMr": "जिंजी", "category": "giri_durg", "biome": "desh_plains", "region": "Carnatic", "lat": 12.2535, "lon": 79.4014, "worldX": 166639, "worldZ": -167902, "elevationM": 244, "initialController": "Qutb Shahi", "defenceStrength": 230, "garrison": 2700, "supplies": 88, "commander": "Southern Killedar", "historicalYear": 1677, "historicalNote": "Southern campaign bastion overlooking Tamil lands (1677 Dakshin Digvijay).", "approachModes": ["gate_siege", "cliff_climb", "jasoosi_sabotage"], "warEnabled": true },
+    { "id": "vellore", "name": "Vellore Fort", "nameMr": "वेल्लोर", "category": "bhui_kot", "biome": "desh_plains", "region": "Carnatic", "lat": 12.9219, "lon": 79.1301, "worldX": 159043, "worldZ": -149187, "elevationM": 220, "initialController": "Adilshahi", "defenceStrength": 205, "garrison": 2300, "supplies": 84, "commander": "Carnatic Garrison", "historicalYear": 1677, "historicalNote": "Granite moat-protected ground fort in the southern campaign.", "approachModes": ["gate_siege", "jasoosi_sabotage"], "warEnabled": true }
+  ],
+  "cities": [
+    { "id": "delhi", "name": "Delhi", "lat": 28.61, "lon": 77.21, "controller": "Mughal" },
+    { "id": "agra", "name": "Agra", "lat": 27.18, "lon": 78.01, "controller": "Mughal" },
+    { "id": "ahmedabad", "name": "Ahmedabad", "lat": 23.02, "lon": 72.57, "controller": "Mughal" },
+    { "id": "surat", "name": "Surat", "lat": 21.17, "lon": 72.83, "controller": "Mughal" },
+    { "id": "varanasi", "name": "Varanasi", "lat": 25.32, "lon": 82.97, "controller": "Mughal" },
+    { "id": "patna", "name": "Patna", "lat": 25.59, "lon": 85.14, "controller": "Mughal" },
+    { "id": "dacca", "name": "Dacca", "lat": 23.81, "lon": 90.41, "controller": "Mughal" },
+    { "id": "bijapur", "name": "Bijapur", "lat": 16.83, "lon": 75.71, "controller": "Adilshahi" },
+    { "id": "golconda", "name": "Golconda", "lat": 17.38, "lon": 78.4, "controller": "Qutb Shahi" },
+    { "id": "nagpur", "name": "Nagpur", "lat": 21.15, "lon": 79.09, "controller": "Mughal" },
+    { "id": "madras", "name": "Madras", "lat": 13.08, "lon": 80.27, "controller": "Qutb Shahi" },
+    { "id": "thanjavur", "name": "Thanjavur", "lat": 10.79, "lon": 79.14, "controller": "Swarajya" }
+  ],
+  "villages": [
+    { "id": "pachad_gaav", "name": "Pachad", "nearFort": "raigad", "biome": "konkan_jungle", "structures": ["enterable_wada", "kavelu_huts", "weekly_bazaar", "temple", "stone_well"], "traffic": ["bailgadi", "horse_courier"], "disguiseProps": ["merchant", "villager"] },
+    { "id": "pali_wada", "name": "Pali Market Town", "nearFort": "rajgad", "biome": "maval_valley", "structures": ["wooden_chauk_wada", "kavelu_huts", "farmlands", "weekly_bazaar", "temple"], "traffic": ["bailgadi", "horse_courier"], "disguiseProps": ["merchant", "fakir", "villager"] },
+    { "id": "khed_shivapur", "name": "Khed Shivapur", "nearFort": "sinhagad", "biome": "maval_valley", "structures": ["enterable_wada", "mud_stone_huts", "stone_well", "farmlands", "temple"], "traffic": ["bailgadi"], "disguiseProps": ["villager", "enemy_guard"] },
+    { "id": "jawali_settlement", "name": "Jawali", "nearFort": "pratapgad", "biome": "konkan_jungle", "structures": ["bamboo_huts", "temple", "grain_store", "timber_yard"], "traffic": ["bailgadi", "horse_courier"], "disguiseProps": ["fakir", "villager"] },
+    { "id": "malvan_bandar", "name": "Malvan Harbor", "nearFort": "sindhudurg", "biome": "arabian_coast", "structures": ["coastal_bazaar", "shipwright_yard", "stone_well", "enterable_wada", "temple"], "traffic": ["gurab_boat", "bailgadi"], "disguiseProps": ["merchant", "villager"] },
+    { "id": "murud_coast", "name": "Murud Landing", "nearFort": "janjira", "biome": "arabian_coast", "structures": ["fishing_huts", "trade_jetty", "coastal_bazaar", "stone_well"], "traffic": ["gurab_boat", "bailgadi"], "disguiseProps": ["merchant", "enemy_guard"] }
+  ],
+  "rivers": [
+    { "id": "savitri_river", "name": "Savitri River", "connects": ["pratapgad", "raigad", "arabian_coast"] },
+    { "id": "mutha_river", "name": "Mutha River", "connects": ["sinhagad", "purandar", "desh_plains"] },
+    { "id": "panchganga_river", "name": "Panchganga River", "connects": ["panhala", "vishalgad"] },
+    { "id": "godavari_river", "name": "Godavari River", "connects": ["desh_plains", "golconda", "bay_of_bengal"] },
+    { "id": "narmada_river", "name": "Narmada River", "connects": ["malwa", "surat", "arabian_coast"] }
+  ],
+  "planarTradeRoads": [
+    { "id": "road_raigad_rajgad", "from": "raigad", "to": "rajgad", "passName": "Madhe Ghat", "widthM": 10, "traffic": ["bailgadi", "horse_courier"] },
+    { "id": "road_rajgad_torna", "from": "rajgad", "to": "torna", "passName": "Zunjar Ridge", "widthM": 7, "traffic": ["horse_courier"] },
+    { "id": "road_rajgad_sinhagad", "from": "rajgad", "to": "sinhagad", "passName": "Khed Shivapur Pass", "widthM": 11, "traffic": ["bailgadi", "horse_courier"] },
+    { "id": "road_sinhagad_purandar", "from": "sinhagad", "to": "purandar", "passName": "Saswad Trade Way", "widthM": 12, "traffic": ["bailgadi", "horse_courier"] },
+    { "id": "road_raigad_pratapgad", "from": "raigad", "to": "pratapgad", "passName": "Par Ghat", "widthM": 9, "traffic": ["bailgadi"] },
+    { "id": "road_pratapgad_panhala", "from": "pratapgad", "to": "panhala", "passName": "Deccan Highway", "widthM": 11, "traffic": ["bailgadi", "horse_courier"] },
+    { "id": "road_panhala_vishalgad", "from": "panhala", "to": "vishalgad", "passName": "Pavankhind Pass", "widthM": 8, "traffic": ["horse_courier"] },
+    { "id": "road_lohagad_shivneri", "from": "lohagad", "to": "shivneri", "passName": "Maval North Trail", "widthM": 10, "traffic": ["bailgadi", "horse_courier"] },
+    { "id": "road_shivneri_salher", "from": "shivneri", "to": "salher", "passName": "Nashik-Baglan Road", "widthM": 10, "traffic": ["bailgadi", "horse_courier"] },
+    { "id": "road_salher_mulher", "from": "salher", "to": "mulher", "passName": "Baglan Pass", "widthM": 8, "traffic": ["horse_courier"] },
+    { "id": "road_panhala_jinji", "from": "panhala", "to": "jinji", "passName": "Dakshin Digvijay Route", "widthM": 11, "traffic": ["bailgadi", "horse_courier"] },
+    { "id": "road_vellore_jinji", "from": "vellore", "to": "jinji", "passName": "Carnatic Way", "widthM": 10, "traffic": ["bailgadi", "horse_courier"] }
+  ],
+  "coastalSeaRoutes": [
+    { "id": "sea_khanderi_colaba", "from": "khanderi", "to": "colaba", "vessel": "gurab_boat" },
+    { "id": "sea_khanderi_underi", "from": "khanderi", "to": "underi", "vessel": "gurab_boat" },
+    { "id": "sea_colaba_janjira", "from": "colaba", "to": "janjira", "vessel": "gurab_boat" },
+    { "id": "sea_padmadurg_janjira", "from": "padmadurg", "to": "janjira", "vessel": "gurab_boat" },
+    { "id": "sea_janjira_suvarnadurg", "from": "janjira", "to": "suvarnadurg", "vessel": "gurab_boat" },
+    { "id": "sea_suvarnadurg_vijaydurg", "from": "suvarnadurg", "to": "vijaydurg", "vessel": "gurab_boat" },
+    { "id": "sea_vijaydurg_sindhudurg", "from": "vijaydurg", "to": "sindhudurg", "vessel": "gurab_boat" }
+  ]
+}
