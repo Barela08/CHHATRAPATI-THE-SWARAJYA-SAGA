@@ -257,13 +257,15 @@ function SwarajyaGameShell() {
 
       {phase === 'loading' && <LoadingScreen loading={loading} t={t} />}
 
-      {phase === 'title' && !settingsOpen && !aboutOpen && !warRoomOpen && !empireMapOpen && (
+      {phase === 'title' && !settingsOpen && !aboutOpen && !warRoomOpen && !empireMapOpen && !authOpen && (
         <TitleScreen
           t={t}
           language={settings.language}
           onStart={handleStart}
           onOpenWarRoom={() => setWarRoomOpen(true)}
           onOpenEmpireMap={() => setEmpireMapOpen(true)}
+          onOpenAuth={() => setAuthOpen(true)}
+          authLabel={authSession?.displayName ?? null}
           onOpenSettings={() => {
             setSettingsTab('general');
             setSettingsOpen(true);
@@ -339,11 +341,22 @@ function SwarajyaGameShell() {
           <EmpireMapModal
             open={empireMapOpen}
             playerRole={tacticalPlan.roleId}
+            authSession={authSession}
+            onOpenAuth={() => setAuthOpen(true)}
             onClose={() => setEmpireMapOpen(false)}
             onEnter3DBattle={() => {
               setEmpireMapOpen(false);
               handleStart();
             }}
+          />
+        )}
+
+        {authOpen && (
+          <AuthModal
+            open={authOpen}
+            session={authSession}
+            onSessionChange={setAuthSession}
+            onClose={() => setAuthOpen(false)}
           />
         )}
       </Suspense>
