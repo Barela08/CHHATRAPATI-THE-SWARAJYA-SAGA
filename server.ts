@@ -22,7 +22,7 @@ import { SwarajyaRoomLoop } from './server/roomLoop';
 import { WorldPersistenceStore, type PersistentArmyUnits } from './server/supabaseStore';
 import { createWebhookVerifyHandler, verifyWebhookRequest } from './server/webhooks';
 
-const PORT = Number(process.env.PORT || 3000);
+const PORT = Number(process.env.PORT || 3080);
 const getIsProduction = () => process.env.NODE_ENV === 'production';
 
 function hasServerEnv(name: string): boolean {

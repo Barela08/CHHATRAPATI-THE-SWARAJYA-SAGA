@@ -83,7 +83,7 @@ export function resolveDefaultWsUrl(): string {
   const configured = (import.meta.env as Record<string, string | undefined> | undefined)
     ?.VITE_MULTIPLAYER_WS_URL;
   if (configured && configured.trim().length > 0) return configured.trim();
-  if (typeof window === 'undefined') return 'ws://localhost:3000/ws';
+  if (typeof window === 'undefined') return 'ws://localhost:3080/ws';
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   return `${proto}//${window.location.host}/ws`;
 }

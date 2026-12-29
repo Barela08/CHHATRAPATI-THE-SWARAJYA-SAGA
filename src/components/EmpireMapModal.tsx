@@ -929,14 +929,16 @@ export function EmpireMapModal({
           </g>
         </svg>
 
-        {/* Top-Right Shivaji Maharaj (AI) Order Card */}
-        <div className="pointer-events-none absolute top-3 right-3 hidden w-[300px] rounded border border-[#c89b3c]/75 bg-[#19130d]/92 p-3 shadow-xl sm:block">
-          <div className="font-display text-[11px] font-bold tracking-wider text-[#f0c878]">
-            Chhatrapati Shivaji Maharaj (AI)
+        {/* Top-Right Shivaji Maharaj (AI) Order Card (hidden when Empire Panels drawer is open) */}
+        {!drawerOpen && (
+          <div className="pointer-events-none absolute top-3 right-3 hidden w-[300px] rounded border border-[#c89b3c]/75 bg-[#19130d]/92 p-3 shadow-xl sm:block">
+            <div className="font-display text-[11px] font-bold tracking-wider text-[#f0c878]">
+              Chhatrapati Shivaji Maharaj (AI)
+            </div>
+            <p className="font-deva mt-1 text-xs leading-snug text-[#f4ede1]">{shivajiOrder.mr}</p>
+            <p className="font-deva mt-1 text-[11px] leading-snug text-[#d6c3a1]">{shivajiOrder.hi}</p>
           </div>
-          <p className="font-deva mt-1 text-xs leading-snug text-[#f4ede1]">{shivajiOrder.mr}</p>
-          <p className="font-deva mt-1 text-[11px] leading-snug text-[#d6c3a1]">{shivajiOrder.hi}</p>
-        </div>
+        )}
 
         {/* Side Empire Management Drawer (Army, Naval, History, Economy) */}
         {drawerOpen && (
