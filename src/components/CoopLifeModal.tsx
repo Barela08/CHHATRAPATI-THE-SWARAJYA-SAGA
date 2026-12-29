@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BUILDING_BLUEPRINTS,
   MARKET_CATALOG,
@@ -124,6 +124,9 @@ export function CoopLifeModal({
     [authSession]
   );
 
+  const onBuildingsSyncRef = useRef(onBuildingsSync);
+  onBuildingsSyncRef.current = onBuildingsSync;
+
   const loadState = useCallback(async () => {
     try {
       const res = await fetch('/api/coop/state', { headers: getAuthHeaders(authSession) });
@@ -135,11 +138,11 @@ export function CoopLifeModal({
       setBuildings(data.buildings ?? []);
       setFacilities(data.medicalFacilities ?? []);
       setFriendlyFire(Boolean(data.friendlyFireEnabled));
-      onBuildingsSync?.(data.buildings ?? []);
+      onBuildingsSyncRef.current?.(data.buildings ?? []);
     } catch {
       setStatusMsg('Unable to reach Co-op World API.');
     }
-  }, [authSession, onBuildingsSync]);
+  }, [authSession]);
 
   useEffect(() => {
     if (!open) return;
